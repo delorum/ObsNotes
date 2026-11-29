@@ -18,7 +18,10 @@ public class ReselectTest {
   @Test
   public void replacingLegacyPartWithAlreadyAssignedIdDoesNotDuplicateIt() {
     var s = state("текст #crossPeople/FirstUnknown");
-    s.replaceTag(0, List.of("First"), s.routingCatalog(TEMPLATE));
+    s.editTagChip(
+        s.tagChips(s.routingCatalog(TEMPLATE)).get(0),
+        List.of("First"),
+        s.routingCatalog(TEMPLATE));
     assertEquals("текст #crossPeople/First", s.savedText());
     assertEquals(List.of("First"), s.crossIds());
   }
@@ -146,7 +149,10 @@ public class ReselectTest {
     var s = state(Events.root("раз\nдва #crossOneLine/First\nтри"));
     s.cursor = 0;
     String id = Events.id(s.text);
-    s.replaceTag(0, List.of("Second"), s.routingCatalog(TEMPLATE));
+    s.editTagChip(
+        s.tagChips(s.routingCatalog(TEMPLATE)).get(0),
+        List.of("Second"),
+        s.routingCatalog(TEMPLATE));
     assertEquals("раз\nдва\nтри", s.editableText());
     assertTrue(s.savedText().contains("два #crossOneLine/Second\nтри ^" + id));
     assertTrue(s.savedText().contains("outLinkInfo"));
@@ -156,10 +162,10 @@ public class ReselectTest {
   public void legacyWholeTagReplacementPreservesManagedIdsAndUpdatesDisplayedRoutes() {
     var s = state("текст #crossPeople/FirstUnknown");
     var c = s.routingCatalog(TEMPLATE);
-    s.replaceTag(0, List.of("Second"), c);
+    s.editTagChip(s.tagChips(c).get(0), List.of("Second"), c);
     assertEquals(List.of("First", "Second"), s.crossIds());
     assertEquals("текст #crossPeople/FirstSecond", s.savedText());
-    assertTrue(s.tags().stream().allMatch(t -> s.unmanagedCrossIds(t, c).isEmpty()));
+    assertTrue(s.tagChips(c).isEmpty());
   }
 
   @Test
@@ -192,8 +198,60 @@ public class ReselectTest {
     s.fresh = false;
     s.routesInitialized = false;
     s.initializeRoutes(TEMPLATE);
-    s.replaceTag(0, List.of("Second"), s.routingCatalog(TEMPLATE));
+    s.editTagChip(
+        s.tagChips(s.routingCatalog(TEMPLATE)).get(0),
+        List.of("Second"),
+        s.routingCatalog(TEMPLATE));
     assertEquals("значение\nещё", s.editableText());
     assertEquals("Поле:: значение #crossOneLine/Second\nДругое:: ещё", s.savedText());
+  }
+
+  @Test
+  public void packedLineAssignmentsHaveIndependentChipsAndKeepTheirOriginalLine() {
+    var s = state("Раз\nДва #crossOneLine/FirstLongSecond\nТри #crossOneLine/First");
+    var c = s.routingCatalog(TEMPLATE);
+    var chips = s.tagChips(c);
+    assertEquals(
+        List.of("FirstLong", "Second", "First"),
+        chips.stream().map(EditorState.TagChip::id).toList());
+    assertEquals(List.of(2, 2, 3), chips.stream().map(EditorState.TagChip::line).toList());
+    s.editTagChip(chips.get(1), List.of(), c);
+    assertEquals("Раз\nДва #crossOneLine/FirstLong\nТри #crossOneLine/First", s.savedText());
+  }
+
+  @Test
+  public void removingOnlyOneUnknownComponentRetainsOtherTagsAndManagedRoutes() {
+    var s = state("Текст #crossPeople/UnknownFirstOtherSecond");
+    var c = s.routingCatalog(TEMPLATE);
+    assertEquals(
+        List.of("Unknown", "Other"), s.tagChips(c).stream().map(EditorState.TagChip::id).toList());
+    s.editTagChip(s.tagChips(c).get(0), List.of(), c);
+    assertEquals(List.of("First", "Second"), s.crossIds());
+    assertEquals(List.of("Other"), s.tagChips(c).stream().map(EditorState.TagChip::id).toList());
+  }
+
+  @Test
+  public void thePersonPickerCreatesIndependentTagsWithoutDuplicatingNames() {
+    for (boolean oneLine : List.of(false, true)) {
+      var s = state("Аня и Лена\nВторая строка");
+      var c = s.routingCatalog(TEMPLATE);
+      s.addTags(0, List.of("Аня", "Лена"), oneLine, true);
+      assertEquals(
+          List.of("Аня", "Лена"), s.tagChips(c).stream().map(EditorState.TagChip::id).toList());
+      s.editTagChip(s.tagChips(c).get(0), List.of(), c);
+      assertEquals("Аня и Лена\nВторая строка", s.editableText());
+      assertEquals(List.of("Лена"), s.tagChips(c).stream().map(EditorState.TagChip::id).toList());
+    }
+  }
+
+  @Test
+  public void editingLegacyPackedPersonTagKeepsBothNamesAndOnlyTheOtherAssignment() {
+    var s = state("Видел #personOneLine/АняЛена и маму");
+    var c = s.routingCatalog(TEMPLATE);
+    assertEquals(
+        List.of("Аня", "Лена"), s.tagChips(c).stream().map(EditorState.TagChip::id).toList());
+    s.editTagChip(s.tagChips(c).get(1), List.of(), c);
+    assertEquals("Видел #personOneLine/Аня Лена и маму", s.savedText());
+    assertEquals(List.of("Аня"), s.tagChips(c).stream().map(EditorState.TagChip::id).toList());
   }
 }

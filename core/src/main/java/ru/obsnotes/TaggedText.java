@@ -127,6 +127,32 @@ public final class TaggedText {
     return result;
   }
 
+  /** Separate old packed names so each remaining tag still has a Markdown word boundary. */
+  TaggedText separatePeople(int index, List<String> names) {
+    if (names.size() == 1) return this;
+    Tag packed = tags.get(index);
+    int start = packed.position(), end = start + packed.ids().length();
+    String expanded = String.join(" ", names);
+    int extra = expanded.length() - packed.ids().length();
+    List<Tag> separated = new ArrayList<>();
+    for (int i = 0; i < tags.size(); i++) {
+      Tag tag = tags.get(i);
+      if (i == index) {
+        int at = start;
+        for (String name : names) {
+          separated.add(new Tag(tag.kind(), name, at));
+          at += name.length() + 1;
+        }
+      } else
+        separated.add(
+            new Tag(
+                tag.kind(),
+                tag.ids(),
+                tag.position() >= end ? tag.position() + extra : tag.position()));
+    }
+    return new TaggedText(clean.substring(0, start) + expanded + clean.substring(end), separated);
+  }
+
   public TaggedText withTags(List<Tag> replacement) {
     return new TaggedText(clean, replacement);
   }

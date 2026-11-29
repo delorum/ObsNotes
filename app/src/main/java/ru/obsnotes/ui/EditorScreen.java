@@ -26,7 +26,11 @@ public final class EditorScreen {
 
     void valueTarget();
 
-    void replaceTag(int index);
+    void replaceTag(EditorState.TagChip tag);
+
+    default void tagTextChanged() {
+      routesChanged();
+    }
 
     void destination();
 
@@ -296,34 +300,33 @@ public final class EditorScreen {
           group.getChildCount() == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
       return;
     }
-    List<TaggedText.Tag> tags = state.tags();
-    String clean = state.editableText();
-    List<Integer> order = new ArrayList<>();
-    for (int i = 0; i < tags.size(); i++) order.add(i);
-    order.sort(Comparator.comparingInt(i -> tags.get(i).oneLine() ? 1 : 0));
-    for (int i : order) {
-      int index = i;
-      var tag = tags.get(i);
-      String label = state.unmanagedCrossIds(tag, catalog);
-      if (label.isEmpty()) continue;
-      int color = Ui.ACCENT;
-      for (var mark : LineMarks.of(clean, tags))
-        if (tag.oneLine() && mark.line() == tag.line(clean))
-          color = lineColor(colorOffset + mark.colorIndex());
-      Chip chip = chip(ui, label, color);
+    var tags = state.tagChips(catalog);
+    tags.sort(Comparator.comparingInt(tag -> tag.line() == 0 ? 0 : 1));
+    Map<Integer, Integer> colors = new HashMap<>();
+    for (var mark : LineMarks.of(state.editableText(), state.tags()))
+      colors.put(mark.line(), lineColor(colorOffset + mark.colorIndex()));
+    for (var tag : tags) {
+      Chip chip = chip(ui, tag.id(), colors.getOrDefault(tag.line(), Ui.ACCENT));
       chip.setContentDescription(
-          label + (tag.oneLine() ? ", строка " + tag.line(clean) : ", весь блок"));
+          tag.id() + (tag.line() == 0 ? ", весь блок" : ", строка " + tag.line()));
       chip.setOnClickListener(
           v -> {
             current.get().cursor = cursor(edits, current.get().cursor);
-            actions.replaceTag(index);
+            actions.replaceTag(tag);
           });
       chip.setOnCloseIconClickListener(
           v -> {
-            current.get().removeUnmanagedTag(index, catalog);
-            actions.changed();
-            metadata(
-                ui, current.get(), catalog, group, actions, edits, colorOffset, rootChip, current);
+            EditorState form = current.get();
+            form.cursor = cursor(edits, form.cursor);
+            String before = form.editableText();
+            form.editTagChip(tag, List.of(), catalog);
+            if (!before.equals(form.editableText())) actions.tagTextChanged();
+            else {
+              actions.changed();
+              if (rootChip)
+                metadata(
+                    ui, current.get(), catalog, group, actions, edits, colorOffset, true, current);
+            }
           });
       group.addView(chip);
     }

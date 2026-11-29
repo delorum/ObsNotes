@@ -46,7 +46,7 @@ public final class Routing {
   public static final class Catalog {
     public final List<Choice> choices;
     private final List<FieldHit> fields = new ArrayList<>();
-    private final Map<String, Choice> canonical = new LinkedHashMap<>();
+    private final Map<String, Choice> tagIds = new LinkedHashMap<>();
     private final Map<String, List<String>> aliases = new LinkedHashMap<>();
     private final Map<String, String> sectionLabels = new LinkedHashMap<>();
 
@@ -61,12 +61,22 @@ public final class Routing {
       for (var d : CrossReferences.sectionDestinations(template))
         byHeading.put(d.heading(), d.id());
       List<Choice> rows = new ArrayList<>();
+      Map<String, Choice> sectionChoices = new HashMap<>();
       for (var t : destination.targets(template)) {
         String id =
             t.kind() == Markdown.Kind.SECTION ? byHeading.getOrDefault(t.heading(), "") : "";
         Choice choice = new Choice(t, id);
         rows.add(choice);
-        if (!id.isEmpty()) canonical.putIfAbsent(id.toLowerCase(Locale.ROOT), choice);
+        if (!id.isEmpty()) {
+          tagIds.putIfAbsent(id.toLowerCase(Locale.ROOT), choice);
+          sectionChoices.putIfAbsent(t.heading(), choice);
+        }
+      }
+      for (var section : aliases.entrySet()) {
+        var choice = sectionChoices.get(section.getKey());
+        if (choice == null) continue;
+        for (String id : section.getValue())
+          if (id.matches("[\\p{L}]+")) tagIds.putIfAbsent(id.toLowerCase(Locale.ROOT), choice);
       }
       if (workAvailable) rows.add(WorkDaily.choice());
       choices = List.copyOf(rows);
@@ -202,7 +212,7 @@ public final class Routing {
       while (at < ids.length()) {
         Choice found = null;
         int length = 0;
-        for (var entry : canonical.entrySet())
+        for (var entry : tagIds.entrySet())
           if (entry.getKey().length() > length
               && ids.regionMatches(true, at, entry.getKey(), 0, entry.getKey().length())) {
             found = entry.getValue();

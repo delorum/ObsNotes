@@ -402,9 +402,14 @@ final class EditorPartsScreen {
       parent.valueTarget();
     }
 
-    public void replaceTag(int i) {
+    public void replaceTag(EditorState.TagChip tag) {
       select.run();
-      parent.replaceTag(i);
+      parent.replaceTag(tag);
+    }
+
+    public void tagTextChanged() {
+      select.run();
+      parent.tagTextChanged();
     }
 
     public void destination() {

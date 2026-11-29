@@ -545,13 +545,11 @@ public final class EditorState {
   }
 
   public void addTags(int cursor, Collection<String> ids, boolean oneLine, boolean person) {
-    Parts parts = parts();
-    text =
-        joinVisible(
-            parts,
-            TaggedText.parse(SecretText.display(editableBody(parts)))
-                .add(cursor, ids, oneLine, person)
-                .render());
+    Parts p = parts();
+    TaggedText body = TaggedText.parse(SecretText.display(editableBody(p)));
+    for (String id : new LinkedHashSet<>(ids))
+      body = body.add(cursor, List.of(id), oneLine, person);
+    text = joinVisible(p, body.render());
   }
 
   public void removeTag(int index) {
@@ -768,7 +766,10 @@ public final class EditorState {
     routeChosen = true;
     routesInitialized = true;
     TaggedText updated = body.withTags(keep);
-    if (routes.size() > 1) updated = updated.add(0, crossIds(), false, false);
+    var ids = crossIds();
+    if (canPack(ids, catalog)) {
+      if (!ids.isEmpty()) updated = updated.add(0, ids, false, false);
+    } else for (String id : ids) updated = updated.add(0, List.of(id), false, false);
     text = joinEditable(p, updated.render());
   }
 
@@ -803,29 +804,79 @@ public final class EditorState {
     applyRoutes(replacingRoute(index, choice), catalog);
   }
 
-  public void replaceTag(int index, List<String> ids, Routing.Catalog catalog) {
+  public record TagChip(int tagIndex, int component, String id, boolean person, int line) {}
+
+  public List<TagChip> tagChips(Routing.Catalog catalog) {
+    var tags = tags();
+    String clean = editableText();
+    List<TagChip> chips = new ArrayList<>();
+    for (int index = 0; index < tags.size(); index++) {
+      var tag = tags.get(index);
+      var tokens = components(tag, catalog);
+      int line = tag.oneLine() ? tag.line(clean) : 0;
+      for (int i = 0; i < tokens.size(); i++) {
+        var token = tokens.get(i);
+        if (tag.kind().equals("crossPeople") && token.choice() != null) continue;
+        chips.add(new TagChip(index, i, token.text(), tag.person(), line));
+      }
+    }
+    return chips;
+  }
+
+  private static List<Routing.Token> components(TaggedText.Tag tag, Routing.Catalog catalog) {
+    if (!tag.person()) return catalog.split(tag.ids());
+    return CrossReferences.splitPeople(tag.ids()).stream()
+        .map(name -> new Routing.Token(name, null))
+        .toList();
+  }
+
+  public void editTagChip(TagChip chip, List<String> ids, Routing.Catalog catalog) {
+    if (ids.equals(List.of(chip.id()))) return;
     Parts p = parts();
     TaggedText body = TaggedText.parse(SecretText.display(editableBody(p)));
+    int index = chip.tagIndex();
     var old = body.tags.get(index);
-    List<String> replacement = new ArrayList<>();
-    if (old.kind().equals("crossPeople"))
-      for (var token : catalog.split(old.ids()))
-        if (token.choice() != null) replacement.add(token.text());
-    replacement.addAll(ids);
-    Set<String> seen = new HashSet<>();
-    replacement.removeIf(id -> !seen.add(id.toLowerCase(Locale.ROOT)));
-    text = joinVisible(p, body.replace(index, replacement).render());
+    List<String> remaining =
+        new ArrayList<>(components(old, catalog).stream().map(Routing.Token::text).toList());
+    if (!remaining.get(chip.component()).equals(chip.id())) return;
+    if (old.person()) {
+      body = body.separatePeople(index, remaining).replace(index + chip.component(), ids);
+    } else {
+      remaining.remove(chip.component());
+      remaining.addAll(chip.component(), ids);
+      Set<String> seen = new HashSet<>();
+      remaining.removeIf(id -> !seen.add(id.toLowerCase(Locale.ROOT)));
+      if (canPack(remaining, catalog)) body = body.replace(index, remaining);
+      else {
+        List<TaggedText.Tag> tags = new ArrayList<>(body.tags);
+        tags.remove(index);
+        tags.addAll(
+            index,
+            remaining.stream()
+                .map(id -> new TaggedText.Tag(old.kind(), id, old.position()))
+                .toList());
+        body = body.withTags(tags);
+      }
+    }
+    text = joinVisible(p, body.render());
     if (old.kind().equals("crossPeople")) {
       List<Routing.Choice> next = new ArrayList<>(routes);
-      for (var tag : tags())
-        if (tag.kind().equals("crossPeople"))
-          for (var token : catalog.split(tag.ids()))
-            if (token.choice() != null
-                && next.stream()
-                    .noneMatch(c -> c.target().heading().equals(token.choice().target().heading())))
-              next.add(token.choice());
+      for (String id : remaining)
+        for (var token : catalog.split(id))
+          if (token.choice() != null
+              && next.stream()
+                  .noneMatch(c -> c.target().heading().equals(token.choice().target().heading())))
+            next.add(token.choice());
       routes = List.copyOf(next);
     }
+  }
+
+  private static boolean canPack(List<String> ids, Routing.Catalog catalog) {
+    return ids.size() < 2
+        || catalog.split(String.join("", ids)).stream()
+            .map(Routing.Token::text)
+            .toList()
+            .equals(ids);
   }
 
   /** A conflict copy preserves the visible text, without duplicating anchors or active keys. */
@@ -854,37 +905,6 @@ public final class EditorState {
       if (field.matches()) return field.group(1) + ": " + value;
     }
     return value;
-  }
-
-  public String unmanagedCrossIds(TaggedText.Tag tag, Routing.Catalog catalog) {
-    if (!tag.kind().equals("crossPeople")) return tag.ids();
-    return String.join(
-        "",
-        catalog.split(tag.ids()).stream()
-            .filter(t -> t.choice() == null)
-            .map(Routing.Token::text)
-            .collect(java.util.stream.Collectors.toList()));
-  }
-
-  public void removeUnmanagedTag(int index, Routing.Catalog catalog) {
-    Parts p = parts();
-    TaggedText body = TaggedText.parse(SecretText.display(editableBody(p)));
-    var tag = body.tags.get(index);
-    if (!tag.kind().equals("crossPeople")) {
-      removeTag(index);
-      return;
-    }
-    String known =
-        String.join(
-            "",
-            catalog.split(tag.ids()).stream()
-                .filter(t -> t.choice() != null)
-                .map(Routing.Token::text)
-                .collect(java.util.stream.Collectors.toList()));
-    List<TaggedText.Tag> tags = new ArrayList<>(body.tags);
-    if (known.isEmpty()) tags.remove(index);
-    else tags.set(index, new TaggedText.Tag(tag.kind(), known, tag.position()));
-    text = joinVisible(p, body.withTags(tags).render());
   }
 
   public Markdown.Block originalBlock(Markdown document) {

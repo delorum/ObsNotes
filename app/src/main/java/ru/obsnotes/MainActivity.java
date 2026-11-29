@@ -773,8 +773,8 @@ public final class MainActivity extends AppCompatActivity {
             pickRouteReplacement(index);
           }
 
-          public void replaceTag(int index) {
-            pickTagReplacement(index);
+          public void replaceTag(EditorState.TagChip tag) {
+            pickTagReplacement(tag);
           }
 
           public void destination() {
@@ -944,12 +944,11 @@ public final class MainActivity extends AppCompatActivity {
         });
   }
 
-  private void pickTagReplacement(int index) {
+  private void pickTagReplacement(EditorState.TagChip tag) {
     if (busy) return;
     EditorState form = editor.activePart();
     var catalog = form.routingCatalog(template);
-    var tag = form.tags().get(index);
-    var options = TagChoices.of(template, tag.person(), form.unmanagedCrossIds(tag, catalog));
+    var options = TagChoices.of(template, tag.person(), tag.id());
     SearchPicker.show(
         ui,
         "Заменить метку",
@@ -966,8 +965,8 @@ public final class MainActivity extends AppCompatActivity {
         catalog::tagSearchLabel,
         selected -> {
           try {
-            form.replaceTag(
-                index,
+            form.editTagChip(
+                tag,
                 selected.stream()
                     .map(CrossReferences.Destination::id)
                     .collect(java.util.stream.Collectors.toList()),

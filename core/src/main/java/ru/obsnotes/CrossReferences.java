@@ -15,6 +15,22 @@ public final class CrossReferences {
 
   private static final Set<String> PEOPLE = Set.of("Лена", "Аня", "Вика", "Мама");
 
+  private static final Pattern PERSON_IDS =
+      Pattern.compile(String.join("|", PEOPLE), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+  static List<String> splitPeople(String ids) {
+    Matcher names = PERSON_IDS.matcher(ids);
+    List<String> result = new ArrayList<>();
+    int end = 0;
+    while (names.find()) {
+      if (end < names.start()) result.add(ids.substring(end, names.start()));
+      result.add(names.group());
+      end = names.end();
+    }
+    if (end < ids.length()) result.add(ids.substring(end));
+    return result;
+  }
+
   /** One canonical, tag-compatible identifier per section, shared with whole-block routing. */
   public static List<Destination> sectionDestinations(Markdown template) {
     Map<String, Destination> sections = new LinkedHashMap<>();
