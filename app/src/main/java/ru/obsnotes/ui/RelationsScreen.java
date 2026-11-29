@@ -57,7 +57,19 @@ public final class RelationsScreen {
       for (var node : update.nodes()) graph.add(node);
       render();
     }
-    String message = update.complete() ? "" : "Поиск связей… Проверено: " + update.checked();
+    String message =
+        switch (update.phase()) {
+          case PARENTS -> "Поиск корней…";
+          case LISTING ->
+              update.listed() == 0
+                  ? "Сбор списка дневников…"
+                  : "Сбор списка дневников… Найдено: " + update.listed();
+          case READING ->
+              update.checked() == 0
+                  ? "Чтение дневников…"
+                  : "Поиск связей… Проверено: " + update.checked();
+          case COMPLETE -> "";
+        };
     if (update.unreadable() > 0) {
       if (!message.isEmpty()) message += " · ";
       message += "Недоступно файлов: " + update.unreadable();

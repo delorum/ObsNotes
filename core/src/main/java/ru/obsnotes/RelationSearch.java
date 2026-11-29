@@ -27,7 +27,11 @@ public final class RelationSearch {
   record DatedPath(String path, LocalDate date, long distance) {}
 
   static List<DatedPath> nearbyDays(
-      VaultStorage storage, String rootPath, LocalDate sourceDay, BooleanSupplier cancelled)
+      VaultStorage storage,
+      String rootPath,
+      LocalDate sourceDay,
+      BooleanSupplier cancelled,
+      IntConsumer listed)
       throws IOException {
     LocalDate rootDay = date(rootPath);
     long origin = (rootDay == null ? sourceDay : rootDay).toEpochDay();
@@ -38,7 +42,10 @@ public final class RelationSearch {
         path -> {
           if (cancelled.getAsBoolean() || !seen.add(path)) return;
           LocalDate day = date(path);
-          if (day != null) days.add(new DatedPath(path, day, Math.abs(day.toEpochDay() - origin)));
+          if (day != null) {
+            days.add(new DatedPath(path, day, Math.abs(day.toEpochDay() - origin)));
+            if (days.size() % 32 == 0) listed.accept(days.size());
+          }
         });
     if (!cancelled.getAsBoolean())
       days.sort(

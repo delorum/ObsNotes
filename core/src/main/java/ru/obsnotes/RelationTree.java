@@ -33,7 +33,18 @@ public final class RelationTree {
     }
   }
 
-  public record Update(List<Node> nodes, int checked, int unreadable, boolean complete) {}
+  public enum Phase {
+    PARENTS,
+    LISTING,
+    READING,
+    COMPLETE
+  }
+
+  public record Update(List<Node> nodes, int checked, int unreadable, Phase phase, int listed) {
+    public boolean complete() {
+      return phase == Phase.COMPLETE;
+    }
+  }
 
   public static final class Graph {
     private final Map<Key, Node> nodes = new LinkedHashMap<>();
@@ -88,26 +99,36 @@ public final class RelationTree {
     scanner.index.add(focus);
     scanner.include(focus);
     scanner.index(seed.path(), document);
-    scanner.publish(false);
+    scanner.publish(Phase.PARENTS, 0);
     scanner.readParents();
-    if (!scanner.pending.isEmpty()) scanner.publish(false);
+    if (!scanner.pending.isEmpty()) scanner.publish(Phase.PARENTS, 0);
     if (cancelled.getAsBoolean()) return;
 
     String pivot =
         focus.anchor() != null || focus.parents().isEmpty()
             ? seed.path()
             : focus.parents().get(0).path();
-    boolean first = true;
-    for (var entry : RelationSearch.nearbyDays(storage, pivot, day, cancelled)) {
+    scanner.publish(Phase.LISTING, 0);
+    var archive =
+        RelationSearch.nearbyDays(
+            storage, pivot, day, cancelled, count -> scanner.publish(Phase.LISTING, count));
+    if (!archive.isEmpty()) scanner.publish(Phase.READING, archive.size());
+    int initialChecked = scanner.checked;
+    boolean firstResult = true;
+    for (var entry : archive) {
       if (cancelled.getAsBoolean()) return;
+      int before = scanner.checked;
       scanner.read(entry.path());
       scanner.readParents();
-      if (scanner.checked % 16 == 0 || first && !scanner.pending.isEmpty()) {
-        first &= scanner.pending.isEmpty();
-        scanner.publish(false);
+      if (scanner.checked != before
+          && (before == initialChecked
+              || scanner.checked / 16 != before / 16
+              || firstResult && !scanner.pending.isEmpty())) {
+        if (!scanner.pending.isEmpty()) firstResult = false;
+        scanner.publish(Phase.READING, archive.size());
       }
     }
-    scanner.publish(true);
+    scanner.publish(Phase.COMPLETE, archive.size());
   }
 
   private static final class Scan {
@@ -183,9 +204,9 @@ public final class RelationTree {
       while (!parentFiles.isEmpty() && !cancelled.getAsBoolean()) read(parentFiles.remove());
     }
 
-    void publish(boolean complete) {
+    void publish(Phase phase, int listed) {
       if (cancelled.getAsBoolean()) return;
-      updates.accept(new Update(List.copyOf(pending), checked, unreadable, complete));
+      updates.accept(new Update(List.copyOf(pending), checked, unreadable, phase, listed));
       pending.clear();
     }
   }

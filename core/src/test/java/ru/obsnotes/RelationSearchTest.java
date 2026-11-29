@@ -158,8 +158,9 @@ public class RelationSearchTest {
     var updates = new ArrayList<RelationTree.Update>();
     RelationTree.run(storage, entry, DAY, cancelled::get, updates::add);
     assertEquals(List.of(PAST), storage.reads);
-    assertEquals(1, updates.size());
-    assertFalse(updates.get(0).complete());
+    assertEquals(
+        List.of(RelationTree.Phase.PARENTS, RelationTree.Phase.LISTING, RelationTree.Phase.READING),
+        updates.stream().map(RelationTree.Update::phase).toList());
 
     var missing = seed(doc(link("External/Absent", "missing", "Orphan")));
     updates.clear();
@@ -167,6 +168,44 @@ public class RelationSearchTest {
     RelationTree.run(storage, missing, DAY, () -> false, updates::add);
     assertEquals(1, updates.get(updates.size() - 1).unreadable());
     assertTrue(updates.get(updates.size() - 1).complete());
+  }
+
+  @Test
+  public void showsArchiveDiscoveryBeforeReadingAndPublishesTheFirstReadImmediately()
+      throws IOException {
+    var storage = new Storage();
+    for (int i = 1; i <= 34; i++)
+      storage.files.put(DiaryLayout.path(DAY.minusDays(i)), doc("Unrelated"));
+    var updates = new ArrayList<RelationTree.Update>();
+    storage.onEnumerate =
+        () -> {
+          var latest = updates.get(updates.size() - 1);
+          assertEquals(RelationTree.Phase.LISTING, latest.phase());
+          assertEquals(0, latest.checked());
+        };
+    storage.onRead =
+        () -> {
+          if (storage.reads.size() != 1) return;
+          var latest = updates.get(updates.size() - 1);
+          assertEquals(RelationTree.Phase.READING, latest.phase());
+          assertEquals(34, latest.listed());
+          assertEquals(0, latest.checked());
+          assertTrue(
+              updates.stream()
+                  .anyMatch(
+                      u ->
+                          u.phase() == RelationTree.Phase.LISTING
+                              && u.listed() == 32
+                              && u.checked() == 0));
+        };
+    RelationTree.run(storage, seed(doc(ROOT)), DAY, () -> false, updates::add);
+    var firstRead =
+        updates.stream()
+            .filter(u -> u.phase() == RelationTree.Phase.READING && u.checked() > 0)
+            .findFirst()
+            .orElseThrow();
+    assertEquals(1, firstRead.checked());
+    assertEquals(34, updates.get(updates.size() - 1).checked());
   }
 
   @Test
