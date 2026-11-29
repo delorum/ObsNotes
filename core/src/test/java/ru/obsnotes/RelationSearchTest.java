@@ -79,185 +79,94 @@ public class RelationSearchTest {
     }
   }
 
-  private static List<RelationSearch.Update> run(Storage storage, Events.Parent root)
+  private static RelationTree.Seed seed(String text) {
+    var block = new Markdown(text).blocks.get(0);
+    return new RelationTree.Seed(TODAY, text, block.start(), block.text());
+  }
+
+  private static List<String> preview(List<RelationTree.Node> nodes) {
+    return nodes.stream().map(n -> n.item().preview()).toList();
+  }
+
+  @Test
+  public void readsEachFileOnceAndFindsAncestorsAndNestedBranchesInEitherFileOrder()
       throws IOException {
-    List<RelationSearch.Update> updates = new ArrayList<>();
-    RelationSearch.run(storage, root, DAY, () -> false, updates::add);
-    return updates;
-  }
-
-  private static List<RelationSearch.Related> additions(List<RelationSearch.Update> updates) {
-    return updates.stream().flatMap(update -> update.additions().stream()).toList();
-  }
-
-  @Test
-  public void ordinaryAndInlineReferencesDoNotStartASearch() {
-    for (String text :
-        List.of(
-            "Ordinary note",
-            "Ordinary note ^event-root",
-            "[[Another page]]\nNote",
-            "Text\n" + child("Addition"),
-            "Note ^event-root\n> [!info]\n> ```dataviewjs\n> unrelated();\n> ```",
-            "Note\n> [!info]\n> ```dataviewjs\n"
-                + "> await dv.view(\"Скрипты/Dataview/outLinkInfo\", \"event-root\");\n> ```"))
-      assertTrue(RelationSearch.roots(TODAY, text).isEmpty());
-    assertEquals("event-root", Events.rootId(ROOT.replace("\n", "\r\n")));
-  }
-
-  @Test
-  public void rootAndChildUseTheSameTargetAndResults() throws IOException {
     var storage = new Storage();
-    storage.files.put(TODAY, doc(ROOT + "\n\n" + link("", TARGET.id(), "Local child")));
-    storage.files.put(FUTURE, doc(child("Future child")));
-    storage.files.put(PAST, doc(link(DiaryLayout.name(DAY), TARGET.id(), "Past child")));
-    var own = RelationSearch.roots(TODAY, ROOT).get(0).target();
-    var parent = RelationSearch.roots(PAST, child("Past child")).get(0).target();
-    assertEquals(TARGET, own);
-    assertEquals(own, parent);
-    var updates = run(storage, own);
-    assertEquals(updates, run(storage, parent));
-    assertEquals("Root", updates.get(0).root().preview());
-    assertEquals(
-        List.of("Local child", "Past child", "Future child"),
-        additions(updates).stream().map(RelationSearch.Related::preview).toList());
-  }
-
-  @Test
-  public void readsExistingDaysNearestRootFirstInBothDirectionsAndOnlyOnce() throws IOException {
-    var storage = new Storage();
-    storage.files.put(LATER, doc(child("Later")));
-    storage.files.put(FUTURE, doc(child("Tomorrow")));
-    storage.files.put(TODAY, doc(ROOT + "\n\n" + child("Same day")));
-    storage.files.put(OLDER, doc(child("Older")));
-    storage.files.put(PAST, doc(child("Yesterday") + "\n\n" + child("Second that day")));
-    storage.listed.addAll(storage.files.keySet());
-    storage.listed.add(FUTURE);
-    var updates = new ArrayList<RelationSearch.Update>();
+    var entry = seed(doc(link(PAST, "event-root", link(FUTURE, "second", "Entry"))));
+    storage.files.put(OLDER, doc(link(LATER, "intermediate", "Nested")));
+    storage.files.put(
+        LATER, doc(link(PAST, "event-root", Events.root("Intermediate ^intermediate"))));
+    storage.files.put(FUTURE, doc(Events.root("Another ^second")));
+    storage.files.put(PAST, doc(ROOT + "\n\n" + link("", "event-root", "Local")));
+    var updates = new ArrayList<RelationTree.Update>();
+    var graph = new RelationTree.Graph();
     storage.onEnumerate =
         () -> {
-          assertEquals(List.of(TODAY), storage.reads);
-          assertEquals("Root", updates.get(0).root().preview());
-          assertEquals("Same day", updates.get(0).additions().get(0).preview());
+          assertEquals(List.of("Entry"), preview(updates.get(0).nodes()));
+          assertEquals(List.of("Root", "Another"), preview(graph.parents(graph.node(entry.key()))));
         };
-    // The date the viewer came from must not affect archive order.
-    RelationSearch.run(storage, TARGET, DAY.plusDays(4), () -> false, updates::add);
-    assertEquals(List.of(TODAY, PAST, FUTURE, OLDER, LATER), storage.reads);
+    RelationTree.run(
+        storage,
+        entry,
+        DAY,
+        () -> false,
+        update -> {
+          updates.add(update);
+          update.nodes().forEach(graph::add);
+        });
+    var focus = graph.node(entry.key());
+    assertEquals(List.of("Root", "Another"), preview(graph.parents(focus)));
+    assertTrue(graph.children(focus).isEmpty());
+    var parent = graph.parents(focus).get(0);
+    assertEquals(List.of("Entry", "Local", "Intermediate"), preview(graph.children(parent)));
+    var intermediate = graph.children(parent).get(2);
+    assertEquals(List.of("Root"), preview(graph.parents(intermediate)));
+    assertEquals(List.of("Nested"), preview(graph.children(intermediate)));
     assertEquals(1, storage.enumerations);
-    assertEquals(
-        List.of("Same day", "Yesterday", "Second that day", "Tomorrow", "Older", "Later"),
-        additions(updates).stream().map(RelationSearch.Related::preview).toList());
-    assertEquals(4, updates.get(updates.size() - 1).checked());
+    assertEquals(List.of(PAST, FUTURE, OLDER, LATER), storage.reads);
     assertTrue(updates.get(updates.size() - 1).complete());
   }
 
   @Test
-  public void rootsKeepTheLocalRootFirstAndExposeOtherParentsOnceInLinkOrder() {
-    String text = link(PAST, "first", "") + link(FUTURE, "second", "") + link(PAST, "first", ROOT);
-    var roots = RelationSearch.roots(TODAY, text);
-    assertEquals(
-        List.of(TARGET, new Events.Parent(PAST, "first"), new Events.Parent(FUTURE, "second")),
-        roots.stream().map(RelationSearch.RootChoice::target).toList());
-  }
-
-  @Test
-  public void requiresMatchingAnchorAndPathAndIncludesNonFirstReferences() throws IOException {
+  public void externalRootAndCycleAreFoundWithoutPublishingUnrelatedEvents() throws IOException {
     var storage = new Storage();
-    storage.files.put(TODAY, doc(ROOT));
+    String external = "События/Корень.md";
+    var entry = seed(doc(link(external, "other", ROOT)));
+    storage.files.put(external, doc(child(Events.root("Outside ^other"))));
     storage.files.put(
         PAST,
         doc(
-            link("", TARGET.id(), "Local to another file")
+            link("", TARGET.id(), "Different file")
                 + "\n\n"
-                + link(TODAY, TARGET.id() + "-suffix", "Other id")
+                + link(TODAY, TARGET.id() + "-suffix", "Wrong ID")
                 + "\n\n"
-                + "Inline "
-                + child("Ignored")
-                + "\n\n"
-                + "```md\n"
-                + child("Inside code")
-                + "\n```"
-                + "\n\n"
-                + link("", "other", child("Two parents"))));
-    assertEquals(
-        List.of("Two parents"),
-        additions(run(storage, TARGET)).stream().map(RelationSearch.Related::preview).toList());
+                + link("", "other", child("Addition"))));
+    var nodes = new ArrayList<RelationTree.Node>();
+    RelationTree.run(storage, entry, DAY, () -> false, update -> nodes.addAll(update.nodes()));
+    assertEquals(List.of(external, PAST), storage.reads);
+    assertEquals(List.of("Root", "Outside", "Addition"), preview(nodes));
   }
 
   @Test
-  public void exactExternalRootPathIsResolvedBeforeTheArchive() throws IOException {
-    String external = "События/Корень.md";
-    Storage storage = new Storage();
-    storage.files.put(external, doc(ROOT));
-    storage.files.put(TODAY, doc(link(external, TARGET.id(), "Addition")));
-    var updates =
-        run(
-            storage,
-            RelationSearch.roots(TODAY, link(external, TARGET.id(), "Addition")).get(0).target());
-    assertEquals(List.of(external, TODAY), storage.reads);
-    assertEquals(external, updates.get(0).root().path());
-    assertEquals("Addition", additions(updates).get(0).preview());
-  }
-
-  @Test
-  public void missingOrUnpersistedRootDoesNotEnumerateTheArchive() throws IOException {
-    Storage storage = new Storage();
-    assertThrows(FileNotFoundException.class, () -> run(storage, TARGET));
-    storage.files.put(TODAY, doc("Plain anchor ^event-root"));
-    var updates = run(storage, TARGET);
-    assertNull(updates.get(0).root());
-    assertTrue(updates.get(0).complete());
-    assertEquals(0, storage.enumerations);
-  }
-
-  @Test
-  public void inaccessibleArchiveFileDoesNotStopTheSearch() throws IOException {
-    Storage storage = new Storage();
-    storage.files.put(TODAY, doc(ROOT));
-    storage.files.put(FUTURE, doc(child("Still readable")));
-    storage.listed.addAll(List.of(TODAY, PAST, FUTURE));
-    var updates = run(storage, TARGET);
-    var result = updates.get(updates.size() - 1);
-    assertTrue(result.complete());
-    assertEquals(1, result.unreadable());
-    assertEquals(2, result.checked());
-    assertEquals("Still readable", additions(updates).get(0).preview());
-  }
-
-  @Test
-  public void cancellationBeforeStartDoesNoWork() throws IOException {
-    Storage storage = new Storage();
-    RelationSearch.run(storage, TARGET, DAY, () -> true, result -> fail("Late result"));
-    assertTrue(storage.reads.isEmpty());
-    assertEquals(0, storage.enumerations);
-  }
-
-  @Test
-  public void closingAfterTheRootAvoidsArchiveEnumeration() throws IOException {
-    Storage storage = new Storage();
-    storage.files.put(TODAY, doc(ROOT));
-    AtomicBoolean cancelled = new AtomicBoolean();
-    RelationSearch.run(storage, TARGET, DAY, cancelled::get, result -> cancelled.set(true));
-    assertEquals(0, storage.enumerations);
-  }
-
-  @Test
-  public void cancellationDuringArchiveReadStopsBeforeNextFileAndSuppressesLateResults()
-      throws IOException {
-    Storage storage = new Storage();
-    storage.files.put(TODAY, doc(ROOT));
+  public void cancellationDuringReadStopsAndMissingFileCountsOnce() throws IOException {
+    var storage = new Storage();
     storage.files.put(PAST, doc(child("Past")));
     storage.files.put(FUTURE, doc(child("Future")));
+    var entry = seed(doc(ROOT));
     AtomicBoolean cancelled = new AtomicBoolean();
-    storage.onRead =
-        () -> {
-          if (storage.reads.size() > 1) cancelled.set(true);
-        };
-    List<RelationSearch.Update> updates = new ArrayList<>();
-    RelationSearch.run(storage, TARGET, DAY, cancelled::get, updates::add);
-    assertEquals(List.of(TODAY, PAST), storage.reads);
+    storage.onRead = () -> cancelled.set(true);
+    var updates = new ArrayList<RelationTree.Update>();
+    RelationTree.run(storage, entry, DAY, cancelled::get, updates::add);
+    assertEquals(List.of(PAST), storage.reads);
     assertEquals(1, updates.size());
     assertFalse(updates.get(0).complete());
+
+    var missing = seed(doc(link("External/Absent", "missing", "Orphan")));
+    updates.clear();
+    storage.onRead = () -> {};
+    RelationTree.run(storage, missing, DAY, () -> false, updates::add);
+    assertEquals(1, updates.get(updates.size() - 1).unreadable());
+    assertTrue(updates.get(updates.size() - 1).complete());
   }
 
   @Test

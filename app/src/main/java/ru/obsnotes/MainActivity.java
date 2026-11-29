@@ -48,7 +48,6 @@ public final class MainActivity extends AppCompatActivity {
   private java.util.concurrent.atomic.AtomicBoolean relationCancelled;
   private Future<?> relationJob;
   private RelationsScreen relationsScreen;
-  private Events.Parent shownRoot, preferredRoot;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private String vault = "", path = "", screen = "day", lastError;
   private LocalDate day = LocalDate.now();
@@ -437,7 +436,6 @@ public final class MainActivity extends AppCompatActivity {
 
   private void showDay() {
     releaseRelationsScreen();
-    preferredRoot = null;
     screen = "day";
     nextDayButton =
         DayScreen.show(
@@ -1147,20 +1145,18 @@ public final class MainActivity extends AppCompatActivity {
     if (relationsScreen == null) return;
     cancelRelations();
     relationsScreen = null;
-    shownRoot = null;
   }
 
   private void closeRelations() {
     if (busy) return;
-    preferredRoot = shownRoot;
     if (editor != null) showEditor();
     else home();
   }
 
   private void showRelations() {
     if (busy || editor == null) return;
-    List<RelationSearch.RootChoice> choices = RelationSearch.roots(editor);
-    if (choices.isEmpty()) {
+    var part = editor.activePart();
+    if (!Events.hasRelations(part.sourcePath, part.original)) {
       boolean pending =
           editor.parts != null
               && (editor.parts.isRoot(editor.parts.selected)
@@ -1174,23 +1170,11 @@ public final class MainActivity extends AppCompatActivity {
     }
     stopWeatherInEditor();
     cancelNavigation();
-    Events.Parent root =
-        choices.stream().anyMatch(choice -> choice.target().equals(preferredRoot))
-            ? preferredRoot
-            : choices.get(0).target();
+    var seed =
+        new RelationTree.Seed(part.sourcePath, part.sourceSnapshot, part.start, part.original);
     screen = "relations";
-    relationsScreen =
-        new RelationsScreen(
-            ui, choices, root, this::closeRelations, this::findAdditions, this::editRelated);
-    findAdditions(root);
-  }
-
-  private void findAdditions(Events.Parent root) {
-    if (busy || relationsScreen == null || root.equals(shownRoot)) return;
-    cancelRelations();
-    shownRoot = root;
-    RelationsScreen target = relationsScreen;
-    target.reset();
+    var target = new RelationsScreen(ui, seed.key(), this::closeRelations, this::editRelated);
+    relationsScreen = target;
     var cancelled = new java.util.concurrent.atomic.AtomicBoolean();
     relationCancelled = cancelled;
     SafVaultStorage selectedStorage = storage;
@@ -1199,9 +1183,9 @@ public final class MainActivity extends AppCompatActivity {
         relationIo.submit(
             () -> {
               try {
-                RelationSearch.run(
+                RelationTree.run(
                     selectedStorage,
-                    root,
+                    seed,
                     sourceDay,
                     () -> cancelled.get() || Thread.currentThread().isInterrupted(),
                     result ->
@@ -1234,14 +1218,13 @@ public final class MainActivity extends AppCompatActivity {
       ui.error("Для редактирования откройте дневную заметку");
       return;
     }
-    var root = shownRoot;
-    if (resumeRelated(selected, root)) return;
-    Runnable open = () -> openRelated(selected, selectedDay, root);
+    if (resumeRelated(selected)) return;
+    Runnable open = () -> openRelated(selected, selectedDay);
     if (editor == null) open.run();
     else saveEditor(open);
   }
 
-  private boolean resumeRelated(RelationSearch.Related selected, Events.Parent root) {
+  private boolean resumeRelated(RelationSearch.Related selected) {
     if (editor == null || editor.parts == null) return false;
     for (int i = 0; i < editor.parts.parts.size(); i++) {
       var part = editor.parts.parts.get(i).form();
@@ -1249,15 +1232,13 @@ public final class MainActivity extends AppCompatActivity {
           || part.start != selected.block().start()
           || !part.original.equals(selected.block().text())) continue;
       editor.parts.selectEnd(i);
-      preferredRoot = root;
       showEditor();
       return true;
     }
     return false;
   }
 
-  private void openRelated(
-      RelationSearch.Related selected, LocalDate selectedDay, Events.Parent root) {
+  private void openRelated(RelationSearch.Related selected, LocalDate selectedDay) {
     SafVaultStorage selectedStorage = storage;
     work(
         () -> {
@@ -1278,7 +1259,6 @@ public final class MainActivity extends AppCompatActivity {
           selection.clear();
           sectionQuery = "";
           expanded.add(opened.block().section().heading());
-          preferredRoot = root;
           startEditor(opened.block(), opened.block().section().heading());
         });
   }

@@ -5,157 +5,124 @@ import android.view.ViewGroup;
 import android.widget.*;
 import java.util.*;
 import java.util.function.Consumer;
-import ru.obsnotes.Events;
-import ru.obsnotes.FuzzySearch;
+import ru.obsnotes.R;
 import ru.obsnotes.RelationSearch;
+import ru.obsnotes.RelationTree;
+import ru.obsnotes.RelationTree.*;
 
-/** Shows the event, then its additions as they arrive. The list recycles visible rows. */
 public final class RelationsScreen {
-  private record Row(RelationSearch.Related item, String location, String preview) {
-    Row(RelationSearch.Related item) {
-      this(item, item.location(), item.preview());
-    }
-
-    String searchable() {
-      return location + "\n" + preview;
-    }
+  private enum Role {
+    PARENT,
+    FOCUS,
+    CHILD
   }
+
+  private record Row(Node node, Role role, int depth, boolean expanded) {}
 
   private final Ui ui;
   private final ListView list;
   private final TextView status;
-  private final List<Row> additions = new ArrayList<>();
-  private final List<Row> visible = new ArrayList<>();
+  private final Consumer<RelationSearch.Related> edit;
+  private final Graph graph = new Graph();
+  private final Set<Key> expanded = new HashSet<>();
   private final Results adapter = new Results();
-  private Row root;
-  private String query = "";
+  private List<Row> rows = List.of();
+  private Key focus;
 
-  public RelationsScreen(
-      Ui ui,
-      List<RelationSearch.RootChoice> roots,
-      Events.Parent active,
-      Runnable back,
-      Consumer<Events.Parent> chooseRoot,
-      Consumer<RelationSearch.Related> edit) {
+  public RelationsScreen(Ui ui, Key focus, Runnable back, Consumer<RelationSearch.Related> edit) {
     this.ui = ui;
+    this.focus = focus;
+    this.edit = edit;
     ui.hideKeyboard();
     ui.page("Связи", back);
     ui.root.removeView(ui.scroll);
-
-    var controls = ui.body = ui.column();
-    controls.setPadding(ui.dp(20), ui.dp(4), ui.dp(20), ui.dp(4));
-    ui.root.addView(controls);
-    if (roots.size() > 1) {
-      var picker = new Spinner(ui.activity);
-      picker.setContentDescription("Корень события");
-      var labels =
-          new ArrayAdapter<>(
-              ui.activity,
-              android.R.layout.simple_spinner_item,
-              roots.stream().map(RelationSearch.RootChoice::label).toList());
-      labels.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-      picker.setAdapter(labels);
-      int position = 0;
-      while (!roots.get(position).target().equals(active)) position++;
-      picker.setSelection(position);
-      picker.setOnItemSelectedListener(
-          new android.widget.AdapterView.OnItemSelectedListener() {
-            public void onItemSelected(AdapterView<?> view, View item, int index, long id) {
-              chooseRoot.accept(roots.get(index).target());
-            }
-
-            public void onNothingSelected(AdapterView<?> view) {}
-          });
-      controls.addView(picker, new LinearLayout.LayoutParams(-1, ui.dp(44)));
-    }
-    ui.field(
-        controls,
-        "Поиск дополнений",
-        "",
-        false,
-        value -> {
-          query = value.strip();
-          filter();
-          listToStart();
-        });
-    status = ui.text("Поиск корня…", 12, Ui.MUTED);
-    status.setPadding(0, ui.dp(4), 0, ui.dp(4));
-    controls.addView(status);
+    ui.body = ui.column();
+    ui.body.setPadding(ui.dp(20), 0, ui.dp(20), 0);
+    ui.root.addView(ui.body);
+    status = ui.text("Поиск связей…", 12, Ui.MUTED);
+    ui.body.addView(status);
 
     list = new ListView(ui.activity);
     list.setContentDescription("Список связей");
-    list.setPadding(ui.dp(20), 0, ui.dp(20), ui.dp(12));
+    list.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(12));
     list.setClipToPadding(false);
     list.setDivider(null);
+    list.setItemsCanFocus(true);
     list.setAdapter(adapter);
-    list.setOnItemClickListener((parent, view, at, id) -> edit.accept(visible.get(at).item()));
     ui.root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
   }
 
-  private void listToStart() {
-    list.setSelection(0);
-  }
-
-  public void reset() {
-    root = null;
-    additions.clear();
-    visible.clear();
-    adapter.notifyDataSetChanged();
-    listToStart();
-    status.setText("Поиск корня…");
-    ui.error(null);
-  }
-
-  public void update(RelationSearch.Update result) {
-    if (result.root() != null) {
-      root = new Row(result.root());
-      visible.add(root);
+  public void update(RelationTree.Update update) {
+    if (!update.nodes().isEmpty()) {
+      for (var node : update.nodes()) graph.add(node);
+      render();
     }
-    if (!result.additions().isEmpty()) {
-      var added = result.additions().stream().map(Row::new).toList();
-      additions.addAll(added);
-      if (query.isEmpty()) visible.addAll(added);
-      else {
-        filter();
-        updateStatus(result);
-        return;
-      }
+    String message = update.complete() ? "" : "Поиск связей… Проверено: " + update.checked();
+    if (update.unreadable() > 0) {
+      if (!message.isEmpty()) message += " · ";
+      message += "Недоступно файлов: " + update.unreadable();
     }
-    if (result.root() != null || !result.additions().isEmpty()) adapter.notifyDataSetChanged();
-    updateStatus(result);
-  }
-
-  private void updateStatus(RelationSearch.Update result) {
-    if (root == null) {
-      status.setText("Корень не найден");
-      return;
-    }
-    String message = "Дополнений: " + additions.size();
-    if (!result.complete()) message += " · Проверено дней: " + result.checked();
-    if (result.unreadable() > 0) message += " · Недоступно: " + result.unreadable();
     status.setText(message);
+    status.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE);
   }
 
   public void failed(String message) {
-    status.setText(root == null ? "Корень недоступен" : "Поиск не завершён");
+    status.setVisibility(View.VISIBLE);
+    status.setText("Поиск не завершён");
     ui.error(message);
   }
 
-  private void filter() {
-    visible.clear();
-    if (root != null) visible.add(root);
-    visible.addAll(
-        query.isEmpty() ? additions : FuzzySearch.ranked(additions, query, Row::searchable));
+  private void focus(Node node) {
+    if (node.key().equals(focus)) return;
+    focus = node.key();
+    expanded.clear();
+    render();
+    list.setSelection(0);
+  }
+
+  private void render() {
+    Node node = graph.node(focus);
+    if (node == null) return;
+    List<Row> next = new ArrayList<>();
+    for (Node parent : graph.parents(node)) next.add(new Row(parent, Role.PARENT, 0, false));
+    next.add(new Row(node, Role.FOCUS, 0, false));
+    appendChildren(next, node);
+    if (next.equals(rows)) return;
+    rows = next;
     adapter.notifyDataSetChanged();
+  }
+
+  private void appendChildren(List<Row> result, Node focusNode) {
+    Deque<Row> pending = new ArrayDeque<>();
+    Set<Key> shown = new HashSet<>();
+    shown.add(focusNode.key());
+    for (var parent : graph.parents(focusNode)) shown.add(parent.key());
+    var direct = new HashSet<Key>();
+    for (var child : graph.children(focusNode)) direct.add(child.key());
+    pushChildren(pending, focusNode, 0);
+    while (!pending.isEmpty()) {
+      Row row = pending.pop();
+      if (row.depth() > 0 && direct.contains(row.node().key()) || !shown.add(row.node().key()))
+        continue;
+      result.add(row);
+      if (row.expanded()) pushChildren(pending, row.node(), row.depth() + 1);
+    }
+  }
+
+  private void pushChildren(Deque<Row> pending, Node parent, int depth) {
+    var children = graph.children(parent);
+    for (int i = children.size() - 1; i >= 0; i--)
+      pending.push(
+          new Row(children.get(i), Role.CHILD, depth, expanded.contains(children.get(i).key())));
   }
 
   private final class Results extends BaseAdapter {
     public int getCount() {
-      return visible.size();
+      return rows.size();
     }
 
     public Row getItem(int position) {
-      return visible.get(position);
+      return rows.get(position);
     }
 
     public long getItemId(int position) {
@@ -164,32 +131,71 @@ public final class RelationsScreen {
 
     public View getView(int position, View recycled, ViewGroup parent) {
       var view = recycled == null ? new ResultView() : (ResultView) recycled;
-      Row item = getItem(position);
-      view.bind(item, item == root);
+      view.bind(getItem(position));
       return view;
     }
   }
 
   private final class ResultView extends LinearLayout {
+    private final LinearLayout card;
     private final TextView location, preview;
+    private final View toggle, pencil;
+    private Row row;
 
     ResultView() {
       super(ui.activity);
       setOrientation(VERTICAL);
-      setPadding(0, 0, 0, ui.dp(8));
-      var card = ui.card(this);
-      // The list item supplies the inter-card spacing and handles the click.
-      ((LinearLayout.LayoutParams) card.getLayoutParams()).bottomMargin = 0;
+      card = ui.card(this);
       location = ui.bold("", 13, Ui.MUTED);
       preview = ui.text("", 16, Ui.INK);
       card.addView(location);
       card.addView(preview);
+      card.setOnClickListener(v -> focus(row.node()));
+      var controls = ui.row();
+      card.addView(controls);
+      pencil =
+          ui.icon(
+              R.drawable.ic_relation_edit,
+              "Редактировать блок",
+              () -> edit.accept(row.node().item()));
+      toggle =
+          ui.icon(
+              R.drawable.ic_down,
+              "Развернуть связи",
+              () -> {
+                if (!expanded.remove(row.node().key())) expanded.add(row.node().key());
+                render();
+              });
+      controls.addView(pencil, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
+      controls.addView(toggle, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
     }
 
-    void bind(Row row, boolean root) {
-      location.setText(root ? "Корень · " + row.location() : row.location());
-      location.setTextColor(root ? Ui.ACCENT : Ui.MUTED);
-      preview.setText(row.preview());
+    void bind(Row row) {
+      this.row = row;
+      var item = row.node().item();
+      setPadding(ui.dp(12 * Math.min(row.depth(), 4)), 0, 0, 0);
+      String prefix =
+          switch (row.role()) {
+            case PARENT -> "Корень · ";
+            case FOCUS, CHILD -> "";
+          };
+      location.setText(prefix + item.location());
+      boolean selected = row.role() == Role.FOCUS;
+      if (card.isSelected() != selected) {
+        card.setSelected(selected);
+        var background = ui.background(Ui.CARD, 14);
+        if (selected) background.setStroke(ui.dp(1), android.graphics.Color.WHITE);
+        card.setBackground(background);
+      }
+      preview.setText(item.preview());
+      String caption = item.preview().lines().findFirst().orElse("");
+      pencil.setContentDescription("Редактировать блок: " + caption);
+      boolean open = row.expanded();
+      toggle.setVisibility(
+          row.role() == Role.CHILD && row.node().anchor() != null ? View.VISIBLE : View.GONE);
+      ((com.google.android.material.button.MaterialButton) toggle)
+          .setIconResource(open ? R.drawable.ic_down : R.drawable.ic_right);
+      toggle.setContentDescription((open ? "Свернуть связи: " : "Развернуть связи: ") + caption);
     }
   }
 }

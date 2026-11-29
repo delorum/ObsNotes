@@ -2,8 +2,10 @@
 """Opt-in relation navigation checks with an isolated vault and restored preferences."""
 import argparse
 import datetime as dt
+import io
 import shlex
 import unittest
+from PIL import Image
 
 import device_day_navigation as d
 import device_editor_exit as edit
@@ -43,7 +45,8 @@ class RelationsTest(unittest.TestCase):
             -1: document(event_root('EventRoot', 'fixture-root'), relation + 'LocalChild'),
             0: document(relation + link('', 'another', 'AnotherRoot') + 'TodayChild',
                         event_root('AnotherRoot', 'another')),
-            1: document(relation + 'FutureChild'),
+            1: document(relation + 'FutureChild',
+                        link(cls.paths[-2], 'intermediate', 'PastChild') + 'NestedLeaf'),
         }
         for offset, text in cls.documents.items():
             path = cls.paths[offset]
@@ -69,80 +72,61 @@ class RelationsTest(unittest.TestCase):
     def chain(self):
         d.tap(d.find(desc='Показать связи'))
 
-    def results(self, *ordered):
-        d.wait_for(lambda: bool(d.nodes(d.tree(), text=f'Дополнений: {len(ordered) - 1}')))
+    def rows(self):
         tree = d.tree()
-        self.assertTrue(d.nodes(tree, text='Связи'))
-        self.assertTrue(d.nodes(tree, desc='Назад'))
-        results = d.nodes(tree, desc='Список связей')[0]
-        self.assertEqual(list(ordered), [n.get('text') for n in results.iter('node')
-                                        if n.get('text') in ordered])
+        found = d.nodes(tree, desc='Список связей')
+        if not found:
+            return []
+        return [n.get('text') for n in found[0].iter('node')
+                if n.get('text') in {'EventRoot', 'LocalChild', 'PastChild',
+                                     'TodayChild', 'AnotherRoot', 'FutureChild', 'NestedLeaf'}]
 
-    def select(self, label):
+    def expect(self, *labels):
+        d.wait_for(lambda: self.rows() == list(labels))
+
+    def tap_block(self, label):
+        d.tap(d.nodes(d.tree(), text=label)[0])
+
+    def expect_outline(self, label):
         tree = d.tree()
-        results = d.nodes(tree, desc='Список связей')
-        nodes = d.nodes(results[0] if results else tree, text=label)
-        self.assertEqual(1, len(nodes), label)
-        d.tap(nodes[0])
+        self.assertFalse(any(n.get('text', '').startswith('Выбранный блок') for n in tree.iter('node')))
+        card = next(n for n in tree.iter('node') if n.get('clickable') == 'true'
+                    and n.get('class') == 'android.widget.LinearLayout' and d.nodes(n, text=label))
+        left, top, right, bottom = d.bounds(card)
+        screenshot = Image.open(io.BytesIO(d.adb('exec-out', 'screencap', '-p'))).convert('RGB')
+        line = screenshot.crop((left + 40, top, right - 40, min(top + 4, bottom)))
+        white = sum(pixel == (255, 255, 255) for pixel in line.getdata())
+        self.assertGreater(white, (right - left) // 2)
 
-    def choose_root(self, label):
-        d.tap(d.find(desc='Корень события'))
-        tree = d.tree()
-        options = [n for n in d.nodes(tree, text=label)
-                   if n.get('class') == 'android.widget.CheckedTextView']
-        self.assertEqual(1, len(options), label)
-        d.tap(options[0])
-
-    def day(self, offset):
-        d.wait_for(lambda: bool(d.nodes(d.tree(), desc='Поиск разделов')))
-        text = d.find(desc='Выбрать дату. Удерживайте, чтобы открыть сегодня', down=False).get('text')
-        day = self.today + dt.timedelta(days=offset)
-        self.assertTrue(text.startswith(f'{day.day} ') and str(day.year) in text, text)
-        self.select({-1: 'EventRoot', 0: 'TodayChild', 1: 'FutureEdited'}[offset])
-        self.editor({-1: 'EventRoot', 0: 'TodayChild', 1: 'FutureEdited'}[offset], offset)
-
-    def test_open_root_and_related_blocks_edit_and_return_to_their_dates(self):
-        ordered = ('EventRoot', 'LocalChild', 'PastChild', 'TodayChild', 'FutureChild')
-        self.day(0)
+    def test_focus_expand_collapse_and_explicit_edit(self):
+        self.tap_block('TodayChild')
+        self.editor('TodayChild', 0)
         self.chain()
-        self.results(*ordered)
+        self.expect('EventRoot', 'AnotherRoot', 'TodayChild')
+        self.expect_outline('TodayChild')
 
-        self.choose_root('AnotherRoot')
-        self.results('AnotherRoot', 'TodayChild')
-        self.choose_root('EventRoot')
-        self.results(*ordered)
+        self.tap_block('AnotherRoot')
+        self.expect('AnotherRoot', 'TodayChild')
+        self.expect_outline('AnotherRoot')
+        self.tap_block('TodayChild')
+        self.expect('EventRoot', 'AnotherRoot', 'TodayChild')
+        self.tap_block('EventRoot')
+        self.expect('EventRoot', 'TodayChild', 'LocalChild', 'PastChild', 'FutureChild')
+        d.tap(d.find(desc='Развернуть связи: PastChild'))
+        d.wait_for(lambda: self.rows()[:5]
+                   == ['EventRoot', 'TodayChild', 'LocalChild', 'PastChild', 'NestedLeaf'])
+        d.tap(d.find(desc='Свернуть связи: PastChild'))
+        self.expect('EventRoot', 'TodayChild', 'LocalChild', 'PastChild', 'FutureChild')
 
-        self.select('PastChild')
-        self.editor('PastChild', -2)
-        self.chain()
-        self.results(*ordered)  # This child is also a root; reopen the event it came from.
-
-        self.select('EventRoot')
-        self.editor('EventRoot', -1)
-        self.chain()
-        self.results(*ordered)
-        d.adb('shell', 'input', 'keyevent', '4')
-        self.editor('EventRoot', -1)
-        d.adb('shell', 'input', 'keyevent', '4')
-        self.day(-1)
-
-        self.chain()
-        self.select('FutureChild')
-        self.editor('FutureChild', 1)
-        edit.type_value('FutureEdited')
+        self.tap_block('PastChild')
+        self.expect('EventRoot', 'PastChild', 'NestedLeaf')
+        d.tap(d.find(desc='Редактировать блок: NestedLeaf'))
+        self.editor('NestedLeaf', 1)
+        edit.type_value('EditedLeaf')
         parts.hide_ime()
         d.tap(d.find(desc='Сохранить', down=False))
-        self.day(1)
-        edit.type_value('FuturePending')
-        parts.hide_ime()
-        self.chain()
-        self.results('EventRoot', 'LocalChild', 'PastChild', 'TodayChild', 'FutureEdited')
-        self.select('FutureEdited')
-        self.editor('FuturePending', 1)
-        self.assertIn('FutureEdited', self.note(1))
-        d.tap(d.find(desc='Назад', down=False))
-        d.wait_for(lambda: bool(d.nodes(d.tree(), text='FuturePending')))
-        self.assertIn('FuturePending', self.note(1))
+        d.wait_for(lambda: bool(d.nodes(d.tree(), text='EditedLeaf')))
+        self.assertIn('EditedLeaf', self.note(1))
         self.assertEqual(self.documents[-1], self.note(-1))
         self.assertEqual(self.documents[-2], self.note(-2))
         self.assertEqual(self.documents[0], self.note(0))

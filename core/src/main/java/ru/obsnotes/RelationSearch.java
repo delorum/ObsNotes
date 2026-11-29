@@ -5,11 +5,9 @@ import java.time.*;
 import java.util.*;
 import java.util.function.*;
 
-/** Reads one event and streams its direct additions in order of distance from its day. */
+/** Shared file ordering and block identity for the relation browser. */
 public final class RelationSearch {
   private RelationSearch() {}
-
-  public record RootChoice(Events.Parent target, String label) {}
 
   public record Related(String path, Markdown.Block block, String preview) {
     public Related(String path, Markdown.Block block) {
@@ -26,101 +24,9 @@ public final class RelationSearch {
     }
   }
 
-  /** The root is sent once, followed by batches of newly found additions. */
-  public record Update(
-      Related root, List<Related> additions, int checked, int unreadable, boolean complete) {}
+  record DatedPath(String path, LocalDate date, long distance) {}
 
-  public static List<RootChoice> roots(EditorState editor) {
-    var part = editor.activePart();
-    var choices = rootsByTarget(part.sourcePath, part.text);
-    if (editor.parts != null) {
-      var refs = editor.parts.references(editor.parts.selected);
-      for (var candidate : editor.parts.parts) {
-        var parent = candidate.form();
-        if (refs.stream().noneMatch(ref -> ref.part().equals(parent.partId))) continue;
-        String id = Events.rootId(parent.text);
-        if (id.isEmpty()) continue;
-        var target = new Events.Parent(parent.sourcePath, id);
-        choices.putIfAbsent(target, new RootChoice(target, Events.caption(parent.text)));
-      }
-    }
-    return List.copyOf(choices.values());
-  }
-
-  static List<RootChoice> roots(String source, String text) {
-    return List.copyOf(rootsByTarget(source, text).values());
-  }
-
-  private static Map<Events.Parent, RootChoice> rootsByTarget(String source, String text) {
-    Map<Events.Parent, RootChoice> choices = new LinkedHashMap<>();
-    String id = Events.rootId(text);
-    if (!id.isEmpty()) {
-      var own = new Events.Parent(source, id);
-      choices.put(own, new RootChoice(own, Events.caption(text)));
-    }
-    for (var ref : Events.prefix(source, text).links())
-      choices.putIfAbsent(ref.parent(), new RootChoice(ref.parent(), ref.label()));
-    return choices;
-  }
-
-  public static void run(
-      VaultStorage storage,
-      Events.Parent root,
-      LocalDate sourceDay,
-      BooleanSupplier cancelled,
-      Consumer<Update> updates)
-      throws IOException {
-    if (cancelled.getAsBoolean()) return;
-    String raw = storage.read(root.path());
-    if (cancelled.getAsBoolean()) return;
-    Markdown note = new Markdown(raw);
-    String anchor = "^" + root.id();
-    var rootBlock =
-        note.blocks.stream()
-            .filter(
-                block ->
-                    block.text().contains(anchor) && root.id().equals(Events.rootId(block.text())))
-            .findFirst();
-    if (rootBlock.isEmpty()) {
-      updates.accept(new Update(null, List.of(), 0, 0, true));
-      return;
-    }
-    Related event = new Related(root.path(), rootBlock.get());
-    updates.accept(
-        new Update(event, additions(root.path(), note, root, event.block().start()), 0, 0, false));
-    if (cancelled.getAsBoolean()) return;
-
-    var archive = nearbyDays(storage, root.path(), sourceDay, cancelled);
-    List<Related> batch = new ArrayList<>();
-    int checked = 0, unreadable = 0;
-    boolean showedRemote = false;
-    String needle = "#^" + root.id();
-    for (var entry : archive) {
-      if (cancelled.getAsBoolean()) return;
-      try {
-        String day = storage.read(entry.path());
-        if (cancelled.getAsBoolean()) return;
-        // Most files cannot contain the anchor; parse only those with a possible reference.
-        if (day.contains(needle))
-          batch.addAll(additions(entry.path(), new Markdown(day), root, -1));
-      } catch (IOException unavailable) {
-        unreadable++;
-      }
-      checked++;
-      if (checked % 16 == 0 || !showedRemote && !batch.isEmpty()) {
-        if (cancelled.getAsBoolean()) return;
-        updates.accept(new Update(null, List.copyOf(batch), checked, unreadable, false));
-        showedRemote |= !batch.isEmpty();
-        batch.clear();
-      }
-    }
-    if (!cancelled.getAsBoolean())
-      updates.accept(new Update(null, List.copyOf(batch), checked, unreadable, true));
-  }
-
-  private record DatedPath(String path, LocalDate date, long distance) {}
-
-  private static List<DatedPath> nearbyDays(
+  static List<DatedPath> nearbyDays(
       VaultStorage storage, String rootPath, LocalDate sourceDay, BooleanSupplier cancelled)
       throws IOException {
     LocalDate rootDay = date(rootPath);
@@ -142,7 +48,7 @@ public final class RelationSearch {
     return days;
   }
 
-  private static LocalDate date(String path) {
+  static LocalDate date(String path) {
     int start = path.lastIndexOf('/') + 1;
     if (path.length() < start + 10) return null;
     try {
@@ -150,17 +56,6 @@ public final class RelationSearch {
     } catch (DateTimeException invalid) {
       return null;
     }
-  }
-
-  private static List<Related> additions(
-      String path, Markdown doc, Events.Parent root, int rootStart) {
-    List<Related> found = new ArrayList<>();
-    for (var block : doc.blocks)
-      if (block.start() != rootStart
-          && block.text().contains("#^")
-          && Events.references(block.text(), path, root.path(), root.id()))
-        found.add(new Related(path, block));
-    return List.copyOf(found);
   }
 
   /**
