@@ -173,7 +173,6 @@ public final class RelationsScreen {
     void bind(Row row) {
       this.row = row;
       var item = row.node().item();
-      setPadding(ui.dp(12 * Math.min(row.depth(), 4)), 0, 0, 0);
       String prefix =
           switch (row.role()) {
             case PARENT -> "Корень · ";

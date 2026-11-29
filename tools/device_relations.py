@@ -87,12 +87,15 @@ class RelationsTest(unittest.TestCase):
     def tap_block(self, label):
         d.tap(d.nodes(d.tree(), text=label)[0])
 
+    def card_bounds(self, tree, label):
+        card = next(n for n in tree.iter('node') if n.get('clickable') == 'true'
+                    and n.get('class') == 'android.widget.LinearLayout' and d.nodes(n, text=label))
+        return d.bounds(card)
+
     def expect_outline(self, label):
         tree = d.tree()
         self.assertFalse(any(n.get('text', '').startswith('Выбранный блок') for n in tree.iter('node')))
-        card = next(n for n in tree.iter('node') if n.get('clickable') == 'true'
-                    and n.get('class') == 'android.widget.LinearLayout' and d.nodes(n, text=label))
-        left, top, right, bottom = d.bounds(card)
+        left, top, right, bottom = self.card_bounds(tree, label)
         screenshot = Image.open(io.BytesIO(d.adb('exec-out', 'screencap', '-p'))).convert('RGB')
         line = screenshot.crop((left + 40, top, right - 40, min(top + 4, bottom)))
         white = sum(pixel == (255, 255, 255) for pixel in line.getdata())
@@ -115,6 +118,10 @@ class RelationsTest(unittest.TestCase):
         d.tap(d.find(desc='Развернуть связи: PastChild'))
         d.wait_for(lambda: self.rows()[:5]
                    == ['EventRoot', 'TodayChild', 'LocalChild', 'PastChild', 'NestedLeaf'])
+        tree = d.tree()
+        horizontal_bounds = [self.card_bounds(tree, label)[::2]
+                             for label in ('EventRoot', 'PastChild', 'NestedLeaf')]
+        self.assertEqual([horizontal_bounds[0]] * 3, horizontal_bounds)
         d.tap(d.find(desc='Свернуть связи: PastChild'))
         self.expect('EventRoot', 'TodayChild', 'LocalChild', 'PastChild', 'FutureChild')
 
