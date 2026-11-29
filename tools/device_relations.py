@@ -94,7 +94,8 @@ class RelationsTest(unittest.TestCase):
 
     def expect_outline(self, label):
         tree = d.tree()
-        self.assertFalse(any(n.get('text', '').startswith('Выбранный блок') for n in tree.iter('node')))
+        self.assertFalse(any(n.get('text', '').startswith(('Выбранный блок', 'Корень · '))
+                             for n in tree.iter('node')))
         left, top, right, bottom = self.card_bounds(tree, label)
         screenshot = Image.open(io.BytesIO(d.adb('exec-out', 'screencap', '-p'))).convert('RGB')
         line = screenshot.crop((left + 40, top, right - 40, min(top + 4, bottom)))
@@ -121,7 +122,11 @@ class RelationsTest(unittest.TestCase):
         tree = d.tree()
         horizontal_bounds = [self.card_bounds(tree, label)[::2]
                              for label in ('EventRoot', 'PastChild', 'NestedLeaf')]
-        self.assertEqual([horizontal_bounds[0]] * 3, horizontal_bounds)
+        root, direct, nested = horizontal_bounds
+        pencil = d.bounds(d.nodes(tree, desc='Редактировать блок: EventRoot')[0])
+        self.assertEqual(root, direct)
+        self.assertEqual(direct[1], nested[1])
+        self.assertAlmostEqual((pencil[2] - pencil[0]) / 4, nested[0] - direct[0], delta=1)
         d.tap(d.find(desc='Свернуть связи: PastChild'))
         self.expect('EventRoot', 'TodayChild', 'LocalChild', 'PastChild', 'FutureChild')
 

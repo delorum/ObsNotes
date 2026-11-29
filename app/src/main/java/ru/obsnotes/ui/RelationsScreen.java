@@ -173,12 +173,8 @@ public final class RelationsScreen {
     void bind(Row row) {
       this.row = row;
       var item = row.node().item();
-      String prefix =
-          switch (row.role()) {
-            case PARENT -> "Корень · ";
-            case FOCUS, CHILD -> "";
-          };
-      location.setText(prefix + item.location());
+      setPadding(ui.dp(12 * Math.min(row.depth(), 4)), 0, 0, 0);
+      location.setText(item.location());
       boolean selected = row.role() == Role.FOCUS;
       if (card.isSelected() != selected) {
         card.setSelected(selected);
