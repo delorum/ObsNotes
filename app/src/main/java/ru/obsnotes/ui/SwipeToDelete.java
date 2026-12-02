@@ -31,6 +31,23 @@ public final class SwipeToDelete {
   @android.annotation.SuppressLint("ClickableViewAccessibility")
   public static void bind(
       Ui ui, View touch, FrameLayout frame, View content, Runnable remove, Runnable select) {
+    bindGesture(ui, touch, frame, content, remove, select);
+  }
+
+  public static void bindSectionSearch(Ui ui, View heading, Runnable search) {
+    bindGesture(ui, heading, null, heading, null, search);
+    ViewCompat.addAccessibilityAction(
+        heading,
+        "Искать этот раздел",
+        (v, args) -> {
+          search.run();
+          return true;
+        });
+  }
+
+  @android.annotation.SuppressLint("ClickableViewAccessibility")
+  private static void bindGesture(
+      Ui ui, View touch, FrameLayout frame, View content, Runnable remove, Runnable select) {
     int slop = ViewConfiguration.get(ui.activity).getScaledTouchSlop();
     LeftSwipe swipe = new LeftSwipe(slop, ui.dp(64)), right = new LeftSwipe(slop, ui.dp(64));
     touch.setOnTouchListener(
@@ -46,18 +63,20 @@ public final class SwipeToDelete {
                 break;
               case MotionEvent.ACTION_MOVE:
                 if (!horizontal
-                    && (swipe.move(event.getRawX(), event.getRawY())
+                    && (remove != null && swipe.move(event.getRawX(), event.getRawY())
                         || select != null && right.move(-event.getRawX(), event.getRawY()))) {
-                  selecting = swipe.translation() == 0;
+                  selecting = remove == null || swipe.translation() == 0;
                   horizontal = true;
                   view.cancelLongPress();
                   view.getParent().requestDisallowInterceptTouchEvent(true);
-                  TextView hint = (TextView) frame.getChildAt(0);
-                  hint.setText(selecting ? "Выбрать" : "Удалить");
-                  hint.setTextColor(selecting ? Ui.GREEN : Ui.RED);
-                  hint.setGravity(
-                      (selecting ? Gravity.START : Gravity.END) | Gravity.CENTER_VERTICAL);
-                  hint.setVisibility(View.VISIBLE);
+                  if (frame != null) {
+                    TextView hint = (TextView) frame.getChildAt(0);
+                    hint.setText(selecting ? "Выбрать" : "Удалить");
+                    hint.setTextColor(selecting ? Ui.GREEN : Ui.RED);
+                    hint.setGravity(
+                        (selecting ? Gravity.START : Gravity.END) | Gravity.CENTER_VERTICAL);
+                    hint.setVisibility(View.VISIBLE);
+                  }
                 }
                 if (horizontal) {
                   swipe.move(event.getRawX(), event.getRawY());
@@ -69,7 +88,7 @@ public final class SwipeToDelete {
               case MotionEvent.ACTION_UP:
               case MotionEvent.ACTION_CANCEL:
                 content.setTranslationX(0);
-                frame.getChildAt(0).setVisibility(View.INVISIBLE);
+                if (frame != null) frame.getChildAt(0).setVisibility(View.INVISIBLE);
                 boolean choose =
                     right.end(
                         -event.getRawX(),
@@ -94,7 +113,7 @@ public final class SwipeToDelete {
             return false;
           }
         });
-    if (select != null)
+    if (frame != null && select != null)
       ViewCompat.addAccessibilityAction(
           touch,
           "Выбрать запись",
@@ -102,12 +121,13 @@ public final class SwipeToDelete {
             select.run();
             return true;
           });
-    ViewCompat.addAccessibilityAction(
-        touch,
-        "Удалить запись",
-        (v, args) -> {
-          remove.run();
-          return true;
-        });
+    if (remove != null)
+      ViewCompat.addAccessibilityAction(
+          touch,
+          "Удалить запись",
+          (v, args) -> {
+            remove.run();
+            return true;
+          });
   }
 }

@@ -182,6 +182,23 @@ class DayNavigationTest(unittest.TestCase):
             raise AssertionError('Original preferences failed byte-for-byte restoration')
         adb('shell', 'rm', '-rf', PHONE)
 
+    def test_0_fixed_date_and_search_and_swipe_overwrites_the_query(self):
+        fixed = ('Предыдущий день', 'Следующий день', 'Поиск разделов')
+        before = {label: bounds(nodes(tree(), desc=label)[0]) for label in fixed}
+        scroll()
+        after = tree()
+        self.assertEqual(before, {label: bounds(nodes(after, desc=label)[0]) for label in fixed})
+
+        query('temperature')
+        header = next(n for n in tree().iter('node')
+                      if n.get('text', '').startswith('Погода · '))
+        x1, y1, x2, y2 = bounds(header)
+        y = (y1 + y2) // 2
+        adb('shell', 'input', 'swipe', str(x1 + 20), str(y), str(x2 - 20), str(y), '350')
+        wait_for(lambda: nodes(tree(), desc='Поиск разделов')[0].get('text') == 'Погода')
+        self.assertFalse(keyboard_shown())
+        query('')
+
     def test_1_field_key_finds_containing_weather_section(self):
         query('temperature')
         root = tree()

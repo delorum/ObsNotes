@@ -109,7 +109,10 @@ public final class DayScreen {
     dates.addView(next, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
     LinearLayout.LayoutParams dateLayout = new LinearLayout.LayoutParams(-1, -2);
     dateLayout.bottomMargin = ui.dp(8);
-    ui.body.addView(dates, dateLayout);
+    LinearLayout fixed = ui.column();
+    fixed.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0);
+    ui.root.addView(fixed, ui.root.indexOfChild(ui.scroll));
+    fixed.addView(dates, dateLayout);
     if (document == null) {
       ui.error(DayNavigation.NOT_FOUND);
       return next;
@@ -119,7 +122,7 @@ public final class DayScreen {
             WorkDaily.outline(DayOutline.sections(document, template, rules), workNote, rules));
     var catalog = new Routing.Catalog(document, template);
     DaySearch index = new DaySearch(outline, rules);
-    EditText search = ui.searchField(ui.body, "Поиск разделов", query, expanded::clear);
+    EditText search = ui.searchField(fixed, "Поиск разделов", query, expanded::clear);
     search.setTag("section-search");
     search.setContentDescription("Поиск разделов");
     LinearLayout results = ui.column();
@@ -152,6 +155,14 @@ public final class DayScreen {
                 }
               });
         };
+    Consumer<String> searchSection =
+        title -> {
+          ui.hideKeyboard();
+          search.clearFocus();
+          ui.body.requestFocus();
+          if (!title.contentEquals(search.getText())) search.setText(title);
+          ui.scroll.scrollTo(0, 0);
+        };
     render[0] =
         () -> {
           results.removeAllViews();
@@ -167,6 +178,7 @@ public final class DayScreen {
                 actions,
                 headers,
                 reveal,
+                searchSection,
                 catalog,
                 search.getText().toString(),
                 found.fullHeadings(),
@@ -204,6 +216,7 @@ public final class DayScreen {
       Actions actions,
       Map<String, android.view.View> headers,
       Consumer<String> reveal,
+      Consumer<String> searchSection,
       Routing.Catalog catalog,
       String query,
       Set<String> fullHeadings,
@@ -242,6 +255,7 @@ public final class DayScreen {
                 actions,
                 headers,
                 reveal,
+                searchSection,
                 catalog,
                 query,
                 fullHeadings,
@@ -292,6 +306,7 @@ public final class DayScreen {
                   visible ? ru.obsnotes.R.drawable.ic_down : ru.obsnotes.R.drawable.ic_right));
         };
     header.setOnClickListener(v -> toggle.run());
+    SwipeToDelete.bindSectionSearch(ui, header, () -> searchSection.accept(section.title()));
     disclosure.setOnClickListener(v -> toggle.run());
     card.addView(header);
     for (var field : fields) {
