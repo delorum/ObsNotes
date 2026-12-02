@@ -11,7 +11,7 @@ final class BlockDrag {
 
   private final Ui ui;
   private final DayScreen.Actions actions;
-  private final android.widget.ScrollView viewport;
+  private final androidx.core.widget.NestedScrollView viewport;
   private boolean active;
   private int scrollStep;
   private final Runnable scroll =

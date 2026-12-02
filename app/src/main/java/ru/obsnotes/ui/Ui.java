@@ -8,7 +8,10 @@ import android.view.*;
 import android.widget.*;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.content.res.AppCompatResources;
+import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.view.*;
+import androidx.core.widget.NestedScrollView;
+import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.*;
 import java.util.function.Consumer;
@@ -25,7 +28,8 @@ public final class Ui {
       RED = 0xffef737c;
   public final AppCompatActivity activity;
   public LinearLayout body, bar, root;
-  public ScrollView scroll;
+  public NestedScrollView scroll;
+  private AppBarLayout scrollingControls;
   private ProgressBar progress;
   private TextView error;
 
@@ -149,6 +153,7 @@ public final class Ui {
   }
 
   public void page(String title, Runnable back) {
+    scrollingControls = null;
     root = column();
     root.setBackgroundColor(BG);
     ViewCompat.setOnApplyWindowInsetsListener(
@@ -176,7 +181,7 @@ public final class Ui {
     error.setPadding(dp(20), dp(4), dp(20), dp(4));
     error.setVisibility(View.GONE);
     root.addView(error);
-    scroll = new ScrollView(activity);
+    scroll = new NestedScrollView(activity);
     scroll.setFillViewport(true);
     body = column();
     body.setPadding(dp(20), dp(8), dp(20), dp(24));
@@ -184,6 +189,40 @@ public final class Ui {
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     activity.setContentView(root);
     ViewCompat.requestApplyInsets(root);
+  }
+
+  /** A nested header below the fixed app toolbar follows the direction of the list gesture. */
+  public AppBarLayout scrollingControls(LinearLayout content) {
+    var coordinator = new CoordinatorLayout(activity);
+    int position = root.indexOfChild(scroll);
+    root.removeView(scroll);
+    root.addView(coordinator, position, new LinearLayout.LayoutParams(-1, 0, 1));
+    var controls = new AppBarLayout(activity);
+    controls.setBackgroundColor(BG);
+    controls.setStateListAnimator(null);
+    controls.setElevation(0);
+    var header = new AppBarLayout.LayoutParams(-1, -2);
+    header.setScrollFlags(
+        AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL
+            | AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS
+            | AppBarLayout.LayoutParams.SCROLL_FLAG_SNAP);
+    controls.addView(content, header);
+    coordinator.addView(controls, new CoordinatorLayout.LayoutParams(-1, -2));
+    var viewport = new CoordinatorLayout.LayoutParams(-1, -1);
+    viewport.setBehavior(new AppBarLayout.ScrollingViewBehavior());
+    coordinator.addView(scroll, viewport);
+    scrollingControls = controls;
+    return controls;
+  }
+
+  public boolean controlsCollapsed() {
+    return scrollingControls != null
+        && scrollingControls.getTop() < 0
+        && -scrollingControls.getTop() * 2 >= scrollingControls.getHeight();
+  }
+
+  public void collapseControls() {
+    if (scrollingControls != null) scrollingControls.setExpanded(false, false);
   }
 
   public void error(String value) {

@@ -111,8 +111,8 @@ public final class DayScreen {
     dateLayout.bottomMargin = ui.dp(8);
     LinearLayout fixed = ui.column();
     fixed.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0);
-    ui.root.addView(fixed, ui.root.indexOfChild(ui.scroll));
     fixed.addView(dates, dateLayout);
+    var dateControls = ui.scrollingControls(fixed);
     if (document == null) {
       ui.error(DayNavigation.NOT_FOUND);
       return next;
@@ -160,6 +160,7 @@ public final class DayScreen {
           ui.hideKeyboard();
           search.clearFocus();
           ui.body.requestFocus();
+          dateControls.setExpanded(true);
           if (!title.contentEquals(search.getText())) search.setText(title);
           ui.scroll.scrollTo(0, 0);
         };

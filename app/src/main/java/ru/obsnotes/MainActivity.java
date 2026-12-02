@@ -641,11 +641,12 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private void showDayKeepingPosition() {
-    showDayAt(ui.scroll.getScrollY());
+    showDayAt(ui.scroll.getScrollY(), ui.controlsCollapsed());
   }
 
-  private void showDayAt(int y) {
+  private void showDayAt(int y, boolean controlsCollapsed) {
     showDay();
+    if (controlsCollapsed) ui.collapseControls();
     var scroll = ui.scroll;
     ui.afterLayout(scroll, () -> scroll.scrollTo(0, y));
   }
@@ -1376,7 +1377,7 @@ public final class MainActivity extends AppCompatActivity {
 
   private void finishEditorExit(int returnY, Runnable after) {
     if (after != null) after.run();
-    else if (returnY >= 0) showDayAt(returnY);
+    else if (returnY >= 0) showDayAt(returnY, false);
     else showDay();
   }
 

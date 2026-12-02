@@ -69,7 +69,7 @@ def tap(node):
 
 def scroll(down=True):
     root = tree()
-    view = next(n for n in root.iter('node') if n.get('class') == 'android.widget.ScrollView')
+    view = next(n for n in root.iter('node') if n.get('class') in ('android.widget.ScrollView', 'androidx.core.widget.NestedScrollView'))
     x1, y1, x2, y2 = bounds(view)
     middle, step = (y1 + y2) // 2, (y2 - y1) // 6
     start, end = (middle + step, middle - step) if down else (middle - step, middle + step)
@@ -182,12 +182,18 @@ class DayNavigationTest(unittest.TestCase):
             raise AssertionError('Original preferences failed byte-for-byte restoration')
         adb('shell', 'rm', '-rf', PHONE)
 
-    def test_0_fixed_date_and_search_and_swipe_overwrites_the_query(self):
-        fixed = ('Предыдущий день', 'Следующий день', 'Поиск разделов')
-        before = {label: bounds(nodes(tree(), desc=label)[0]) for label in fixed}
+    def test_0_date_and_search_follow_scroll_and_swipe_overwrites_the_query(self):
+        controls = ('Предыдущий день', 'Следующий день', 'Поиск разделов')
+        before = tree()
+        title = bounds(nodes(before, text='ObsNotes')[0])
+        visible = {label: bounds(nodes(before, desc=label)[0]) for label in controls}
         scroll()
+        wait_for(lambda: not nodes(tree(), desc='Поиск разделов'))
+        self.assertEqual(title, bounds(nodes(tree(), text='ObsNotes')[0]))
+        scroll(down=False)
+        wait_for(lambda: bool(nodes(tree(), desc='Поиск разделов')))
         after = tree()
-        self.assertEqual(before, {label: bounds(nodes(after, desc=label)[0]) for label in fixed})
+        self.assertEqual(visible, {label: bounds(nodes(after, desc=label)[0]) for label in controls})
 
         query('temperature')
         header = next(n for n in tree().iter('node')
@@ -212,7 +218,7 @@ class DayNavigationTest(unittest.TestCase):
         wait_for(lambda: bool(nodes(tree(), text='TestFact')))
         root = tree()
         target = nodes(root, desc='Развернуть раздел Спорт и диета')[0]
-        viewport = next(n for n in root.iter('node') if n.get('class') == 'android.widget.ScrollView')
+        viewport = next(n for n in root.iter('node') if n.get('class') in ('android.widget.ScrollView', 'androidx.core.widget.NestedScrollView'))
         self.assertGreaterEqual(bounds(target)[1], bounds(viewport)[1])
         self.assertLess(bounds(target)[3], bounds(viewport)[3])
 
