@@ -232,14 +232,33 @@ public class DayContentRulesTest {
       assertEquals(
           tasks.get(i).start(), item.original().start() + item.view().lines().get(i).start());
     assertTrue(section.items().get(1).view().text().contains("*Подсказка*"));
-    String linked =
-        "[[other#^root|root]]\n"
-            + "- [ ] #task/dairy/fact one ^leaf\n"
-            + "> [!info]- Дополнения к событию\n"
-            + "> ```dataviewjs\n"
-            + "> script();\n"
-            + "> ```";
+    String linked = "[[other#^root|root]]\n" + Events.root("- [ ] #task/dairy/fact one ^leaf");
     assertFalse(RULES.view(linked).counted());
+  }
+
+  @Test
+  public void aDiaryTaskRootHidesOnlyItsGeneratedCalloutInTheVisibleLines() {
+    String heading = "### Что было с утра?";
+    String task = "- [x] #task/dairy/fact Отвёл детей ✅ 2026-12-02 ^event-fixture";
+    String source =
+        (heading
+                + "\n\n"
+                + Events.root(task)
+                + "\n> [!note] Своя цитата\n> Уточнение\nЗапись сразу после callout\n")
+            .replace("\n", "\r\n");
+    var doc = new Markdown(source);
+    var item = section(doc, heading).items().get(0);
+    var lines = item.view().lines();
+    assertEquals(
+        List.of(task, "> [!note] Своя цитата", "> Уточнение", "Запись сразу после callout"),
+        lines.stream().map(MarkdownLines.Line::text).toList());
+    var parsed = DiaryTasks.in(item.original().text(), item.original().start()).get(0);
+    assertTrue(parsed.checked());
+    assertEquals(parsed.start(), item.original().start() + lines.get(0).start());
+    assertEquals(source.indexOf("Запись сразу"), item.original().start() + lines.get(3).start());
+    assertEquals("event-fixture", Events.rootId(item.original().text()));
+    assertFalse(item.view().text().contains("outLinkInfo"));
+    assertTrue(item.view().counted());
   }
 
   @Test

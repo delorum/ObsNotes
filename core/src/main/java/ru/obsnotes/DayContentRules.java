@@ -88,10 +88,39 @@ public final class DayContentRules {
     }
   }
 
+  private static final String RELATION_CALLOUT = "> [!info]- Дополнения к событию";
+  private static final java.util.regex.Pattern RELATION_VIEW =
+      java.util.regex.Pattern.compile(
+          "скрипты/dataview/outlinkinfo",
+          java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
+  private static int generatedRelationEnd(List<MarkdownLines.Line> lines, int start) {
+    if (start + 2 >= lines.size()
+        || !lines.get(start + 1).text().stripTrailing().equals("> ```dataviewjs")) return -1;
+    boolean generated = false;
+    for (int i = start + 2; i < lines.size(); i++) {
+      String line = lines.get(i).text();
+      if (!line.startsWith(">") || line.startsWith("> [!")) return -1;
+      if (line.stripTrailing().equals("> ```")) return generated ? i : -1;
+      if (RELATION_VIEW.matcher(line).find()) generated = true;
+    }
+    return -1;
+  }
+
   public View view(String source) {
     List<MarkdownLines.Line> visible = new ArrayList<>();
-    boolean counted = false, generatedCallout = false, workCallout = false;
-    for (var line : MarkdownLines.scan(source)) {
+    boolean counted = false, workCallout = false;
+    var lines = MarkdownLines.scan(source);
+    for (int i = 0; i < lines.size(); i++) {
+      var line = lines.get(i);
+      if (!line.literal() && line.text().stripTrailing().equals(RELATION_CALLOUT)) {
+        int end = generatedRelationEnd(lines, i);
+        if (end >= 0) {
+          workCallout = false;
+          i = end;
+          continue;
+        }
+      }
       if (!line.literal() && line.text().matches("^> \\[!info]- Работа за \\d{4}-\\d{2}-\\d{2}.*$"))
         workCallout = true;
       else if (workCallout && !line.literal() && line.text().matches("^> \\[![^]]+].*$"))
@@ -102,11 +131,9 @@ public final class DayContentRules {
       }
       if (!line.literal() && hidden(line.text())) continue;
       visible.add(line);
-      if (line.text().startsWith("> [!info]- Дополнения к событию")) generatedCallout = true;
       boolean rootLink = line.start() == 0 && line.text().matches("^\\[\\[[^\\n]*#\\^[^\\n]*]]$");
-      if (!generatedCallout
-          && !rootLink
-          && (line.literal() && !line.text().isBlank() || countable(line.text()))) counted = true;
+      if (!rootLink && (line.literal() && !line.text().isBlank() || countable(line.text())))
+        counted = true;
     }
     String raw = String.join("\n", visible.stream().map(MarkdownLines.Line::text).toList()).strip();
     return new View(List.copyOf(visible), raw, CrossReferences.clean(raw), counted);
