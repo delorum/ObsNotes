@@ -28,13 +28,13 @@ public class FieldBlockTest {
     assertEquals("снег\nсобытия", s.editableText());
     s.editField(0, "");
     s.editField(1, "новое");
-    assertEquals("Погода:: \nShortDescr:: новое", s.savedText());
+    assertEquals("Погода::\nShortDescr:: новое", s.savedText());
     var m = new Markdown(s.sourceSnapshot);
     assertTrue(
         VaultRepository.plan(s, m, m, m, LocalDate.now(), LocalDateTime.now())
             .get(0)
             .after()
-            .contains("Погода:: \nShortDescr:: новое"));
+            .contains("Погода::\nShortDescr:: новое"));
   }
 
   @Test
@@ -83,6 +83,15 @@ public class FieldBlockTest {
     assertEquals(
         "## Поля\n\nMetric:: новое\n",
         doc.insert(target, "\t новое", LocalDate.of(2026, 12, 5), doc).text);
+  }
+
+  @Test
+  public void whitespaceOnlyValuesAreWrittenWithoutATrailingSpace() {
+    var fields = FieldBlock.parse("  Key:: old");
+    assertEquals("  Key::", fields.edit(0, " \t "));
+    var source = new Markdown("## Поля\n\nKey:: old\n");
+    var result = InlineFields.write(source, java.util.Map.of("Key", " \t "), "## Поля", source);
+    assertEquals("## Поля\n\nKey::\n", result.text);
   }
 
   @Test

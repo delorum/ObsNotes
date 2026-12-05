@@ -320,10 +320,9 @@ public final class EditorState {
     state.editFields = true;
     state.original =
         state.text =
-            "Погода:: "
-                + InlineFields.value(source, "Погода")
-                + "\nТемпература:: "
-                + InlineFields.value(source, "Температура");
+            InlineFields.format("Погода", InlineFields.value(source, "Погода"))
+                + "\n"
+                + InlineFields.format("Температура", InlineFields.value(source, "Температура"));
     return state;
   }
 
@@ -677,9 +676,6 @@ public final class EditorState {
       var fields = FieldBlock.parse(body);
       if (fields.present()) body = fields.formatted();
     }
-    // A final empty field shares the separator with its block anchor.
-    if (!parts.anchor.isEmpty() && (!fieldPrefix.isEmpty() || editFields))
-      body = body.stripTrailing();
     return parts.join(body);
   }
 

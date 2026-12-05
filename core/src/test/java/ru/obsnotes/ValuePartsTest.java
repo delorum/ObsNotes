@@ -179,10 +179,12 @@ public class ValuePartsTest {
     assertEquals(2, s.parts.parts.size());
     assertEquals("Metric", s.parts.parts.get(0).form().protectedFieldName());
     assertEquals("Other", s.parts.parts.get(1).form().protectedFieldName());
-    assertEquals(doc.text.replace("Other:: ", "Other:: second"), saved(s, doc));
+    assertEquals(
+        doc.text.replace("Metric:: \r\nOther:: ", "Metric::\r\nOther:: second"), saved(s, doc));
     s = field(doc);
     s.edit("first\n\n");
-    assertEquals(doc.text.replace("Metric:: ", "Metric:: first"), saved(s, doc));
+    assertEquals(
+        doc.text.replace("Metric:: \r\nOther:: ", "Metric:: first\r\nOther::"), saved(s, doc));
   }
 
   @Test
@@ -197,7 +199,7 @@ public class ValuePartsTest {
         List.of("Metric", "Other"),
         s.parts.parts.stream().map(p -> p.form().protectedFieldName()).toList());
     assertEquals(
-        doc.text.replace("Metric:: old\r\nOther:: keep", "Metric:: \r\nOther:: "), saved(s, doc));
+        doc.text.replace("Metric:: old\r\nOther:: keep", "Metric::\r\nOther::"), saved(s, doc));
   }
 
   @Test
@@ -335,7 +337,7 @@ public class ValuePartsTest {
     s.parts.sync();
     assertEquals("replacement\n\n", s.editableText());
     assertEquals(
-        doc.text.replace("Metric:: old\r\nOther:: keep", "Metric:: replacement\r\nOther:: "),
+        doc.text.replace("Metric:: old\r\nOther:: keep", "Metric:: replacement\r\nOther::"),
         saved(s, doc));
   }
 

@@ -13,7 +13,8 @@ public final class InlineFields {
   }
 
   static String format(String key, String value) {
-    return key + ":: " + value.stripLeading();
+    String content = value.stripLeading();
+    return key + "::" + (content.isEmpty() ? "" : " " + content);
   }
 
   private static final Pattern FIELD = Pattern.compile("^([\\p{L}\\d_-]+)::([ \\t]*)(.*)$");
