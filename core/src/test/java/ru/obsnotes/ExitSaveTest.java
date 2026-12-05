@@ -53,7 +53,7 @@ public class ExitSaveTest {
     s.editField(0, "");
     assertFalse(s.emptyNote());
     assertTrue(
-        VaultRepository.plan(s, m, m, m, DATE, NOW).get(0).after().contains("ShortDescr::\n"));
+        VaultRepository.plan(s, m, m, m, DATE, NOW).get(0).after().contains("ShortDescr:: \n"));
   }
 
   @Test

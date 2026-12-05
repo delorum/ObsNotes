@@ -12,8 +12,12 @@ public final class InlineFields {
     return text.replace("\r\n", "\n").replace('\r', '\n').replace("\n", "; ");
   }
 
+  static String format(String key, String value) {
+    return key + ":: " + value.stripLeading();
+  }
+
   private static final Pattern FIELD = Pattern.compile("^([\\p{L}\\d_-]+)::([ \\t]*)(.*)$");
-  private static final Pattern ANCHOR = Pattern.compile("[ \\t]+\\^[A-Za-z0-9_-]+[ \\t]*$");
+  private static final Pattern ANCHOR = Pattern.compile("(?:^|[ \t]+)\\^[A-Za-z0-9_-]+[ \t]*$");
 
   public record Field(String key, String value, int start, String source) {}
 
@@ -58,7 +62,7 @@ public final class InlineFields {
               .collect(java.util.stream.Collectors.toList());
       if (found.size() > 1)
         throw new IllegalArgumentException("Повторяющийся ключ: " + entry.getKey());
-      if (found.isEmpty()) missing.add(entry.getKey() + ":: " + entry.getValue());
+      if (found.isEmpty()) missing.add(format(entry.getKey(), entry.getValue()));
       else edits.add(found.get(0));
     }
     edits.sort(Comparator.comparingInt(Field::start).reversed());
@@ -66,9 +70,12 @@ public final class InlineFields {
     for (var field : edits) {
       String value = values.get(field.key());
       var anchor = ANCHOR.matcher(field.value());
-      if (anchor.find()) value += anchor.group();
+      if (anchor.find()) {
+        String suffix = anchor.group();
+        value += suffix.startsWith("^") ? " " + suffix : suffix;
+      }
       result.replace(
-          field.start(), field.start() + field.source().length(), field.key() + ":: " + value);
+          field.start(), field.start() + field.source().length(), format(field.key(), value));
     }
     Markdown out = new Markdown(result.toString());
     if (!missing.isEmpty()) out = out.append(heading, String.join("\n", missing), template);

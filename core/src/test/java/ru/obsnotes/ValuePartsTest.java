@@ -70,6 +70,19 @@ public class ValuePartsTest {
   }
 
   @Test
+  public void protectedFieldsNormalizeSpacingOnSaveWithoutRewritingAnUnchangedEditor() {
+    var doc = doc("Metric::old\nOther::\t  keep");
+    var s = field(doc);
+    assertEquals(doc.text, saved(s, doc));
+    s.edit("   new\nline\n\nkeep");
+    assertEquals(
+        doc.text.replace("Metric::old\r\nOther::\t  keep", "Metric:: new; line\r\nOther:: keep"),
+        saved(s, doc));
+    s.edit("old\n\nkeep");
+    assertEquals(doc.text, saved(s, doc));
+  }
+
+  @Test
   public void fieldMultilineStaysVisibleAndOnlyItsSavedValueCollapses() {
     var doc = doc("Metric:: old\nOther:: keep");
     var s = field(doc);

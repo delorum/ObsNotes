@@ -71,10 +71,18 @@ public final class FieldBlock {
     return String.join("\n", result);
   }
 
+  static String formatValue(String prefix, String value) {
+    return InlineFields.format(prefix.substring(0, prefix.indexOf("::")), value);
+  }
+
+  String formatted() {
+    return String.join("\n", fields.stream().map(f -> formatValue(f.prefix(), f.value())).toList());
+  }
+
   public String edit(int index, String rawValue) {
-    List<String> values = new ArrayList<>();
-    for (var f : fields) values.add(f.value());
-    values.set(index, InlineFields.singleLine(rawValue));
-    return withValues(String.join("\n", values));
+    List<String> lines = new ArrayList<>();
+    for (var field : fields) lines.add(field.prefix() + field.value());
+    lines.set(index, formatValue(fields.get(index).prefix(), InlineFields.singleLine(rawValue)));
+    return String.join("\n", lines);
   }
 }

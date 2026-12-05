@@ -269,7 +269,9 @@ public final class Markdown {
     if (!field.matches()) throw new IllegalArgumentException("Неизвестный ключ");
     String previous = field.group(2).trim().replaceAll("Заполни [^!]*!", "").trim();
     return replaceTarget(
-        target, field.group(1) + ":: " + (previous.isEmpty() ? "" : previous + "; ") + value);
+        target,
+        InlineFields.format(
+            field.group(1), previous.isEmpty() ? value : previous + "; " + value.stripLeading()));
   }
 
   public Markdown completeTask(Target target, String value, List<String> crossIds, LocalDate date) {

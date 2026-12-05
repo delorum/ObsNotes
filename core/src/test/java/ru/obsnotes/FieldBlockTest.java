@@ -67,8 +67,33 @@ public class FieldBlockTest {
   }
 
   @Test
-  public void prefixWhitespaceSurvivesValueReplacement() {
-    var f = FieldBlock.parse("  Key::\tvalue");
-    assertEquals("  Key::\tother", f.edit(0, "other"));
+  public void indentationSurvivesAndAnEditedFieldUsesOneSpace() {
+    var f = FieldBlock.parse("  Key::\tvalue\nOther::old");
+    assertEquals("  Key:: other\nOther::old", f.edit(0, "\t  other"));
+  }
+
+  @Test
+  public void transferringTextToAFieldUsesOneSpaceBeforeTheFirstValue() {
+    var doc = new Markdown("## Поля\n\nMetric::\n");
+    var target =
+        doc.targets(doc).stream()
+            .filter(t -> t.kind() == Markdown.Kind.FIELD)
+            .findFirst()
+            .orElseThrow();
+    assertEquals(
+        "## Поля\n\nMetric:: новое\n",
+        doc.insert(target, "\t новое", LocalDate.of(2026, 12, 5), doc).text);
+  }
+
+  @Test
+  public void specializedFieldWritesNormalizeTheSeparatorAndKeepAnExistingAnchor() {
+    String heading = "## Погода";
+    var source = new Markdown(heading + "\n\nПогода::\t^event-1\n");
+    assertEquals("", InlineFields.value(source, "Погода"));
+    var updated =
+        InlineFields.write(source, java.util.Map.of("Погода", "   ясно"), heading, source);
+    assertEquals(heading + "\n\nПогода:: ясно ^event-1\n", updated.text);
+    var empty = InlineFields.write(updated, java.util.Map.of("Погода", ""), heading, source);
+    assertEquals(heading + "\n\nПогода:: ^event-1\n", empty.text);
   }
 }

@@ -672,7 +672,15 @@ public final class EditorState {
                   body,
                   java.time.LocalDate.parse(
                       DiaryLayout.fileName(destinationPath).substring(0, 10))));
-    return parts.join(fieldPrefix + body);
+    if (!fieldPrefix.isEmpty()) body = FieldBlock.formatValue(fieldPrefix, body);
+    else if (editFields) {
+      var fields = FieldBlock.parse(body);
+      if (fields.present()) body = fields.formatted();
+    }
+    // A final empty field shares the separator with its block anchor.
+    if (!parts.anchor.isEmpty() && (!fieldPrefix.isEmpty() || editFields))
+      body = body.stripTrailing();
+    return parts.join(body);
   }
 
   public Routing.Catalog routingCatalog(Markdown template) {
