@@ -73,10 +73,15 @@ def relative(day):
     return (f'Дневник/Хроника/{day.year}/{(day.month-1)//3+1}/{day.month:02}-{months[day.month]}/'
             f'{day.isocalendar().year}-{day.isocalendar().week}-неделя/{day.isoformat()}-{names[day.weekday()]}.md')
 
+def editor_date_label(day):
+    weekday = ('пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс')[day.weekday()]
+    return f'{day:%d.%m.%y} {weekday}'
+
+
 def calendar(delta,today):
     hide_ime()
     button = d.find(desc='Дата выбранного блока')
-    selected = dt.datetime.strptime(button.get('text'), '%d.%m.%y').date()
+    selected = dt.datetime.strptime(button.get('text').split()[0], '%d.%m.%y').date()
     d.tap(button)
     d.tap(d.find(desc='Выбрать дату'))
     future = today + dt.timedelta(days=delta)
@@ -194,7 +199,7 @@ class EditorPartsTest(unittest.TestCase):
         d.tap(d.nodes(d.tree(), text='Позавчера')[0])
         expected = relative(self.today-dt.timedelta(days=2))
         d.wait_for(lambda: state()['items'][2]['destinationPath'] == expected)
-        self.assertIsNotNone(d.find(text=(self.today-dt.timedelta(days=2)).strftime('%d.%m.%y')))
+        self.assertIsNotNone(d.find(text=editor_date_label(self.today-dt.timedelta(days=2))))
         chosen = calendar(5,self.today)
         d.wait_for(lambda: state()['items'][2]['destinationPath'] == chosen)
         calendar(6,self.today)  # Deliberately absent: no file creation or save-conflict dialog.
@@ -206,7 +211,7 @@ class EditorPartsTest(unittest.TestCase):
         d.tap(d.find(text='FixtureTomorrow'))
         expected = relative(self.today+dt.timedelta(days=1))
         d.wait_for(lambda: state()['items'][2]['destinationPath'] == expected)
-        self.assertIsNotNone(d.find(text=(self.today+dt.timedelta(days=1)).strftime('%d.%m.%y')))
+        self.assertIsNotNone(d.find(text=editor_date_label(self.today+dt.timedelta(days=1))))
         for part_index in (1, 2):
             caret(part_index)
             d.tap(d.find(desc='На день вперёд'))
@@ -267,7 +272,7 @@ class EditorPartsTest(unittest.TestCase):
             day = self.today + dt.timedelta(days=delta)
             d.wait_for(lambda: [item['destinationPath'] for item in state()['items']]
                                  == [self.relative, relative(day)])
-            self.assertEqual(day.strftime('%d.%m.%y'),
+            self.assertEqual(editor_date_label(day),
                              d.find(desc='Дата выбранного блока').get('text'))
             self.assertEqual('First\n\nSecond', input_field().get('text'))
 
@@ -305,7 +310,7 @@ class EditorPartsTest(unittest.TestCase):
         print('Four date shortcuts, numeric label, default spacing, missing date and actual save passed', flush=True)
 
     def test_calendar_handles_missing_without_losing_editor(self):
-        d.tap(d.find(desc='Сегодня'))
+        d.tap(d.find(desc='Обновить сегодняшний день'))
         d.wait_for(lambda: bool(d.nodes(d.tree(),desc='Поиск разделов')))
         d.tap(d.find(desc='Новая заметка',down=False))
         d.wait_for(d.keyboard_shown)

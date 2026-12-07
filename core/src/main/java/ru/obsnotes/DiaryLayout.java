@@ -26,7 +26,11 @@ public final class DiaryLayout {
       DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss");
 
   public static String name(LocalDate date) {
-    return date + "-" + DAYS[date.getDayOfWeek().getValue() - 1];
+    return date + "-" + weekday(date);
+  }
+
+  static String weekday(LocalDate date) {
+    return DAYS[date.getDayOfWeek().getValue() - 1];
   }
 
   public static String path(LocalDate date) {

@@ -407,7 +407,7 @@ class ValuePartsTest(unittest.TestCase):
         self.assertIsNotNone(d.find(desc='Dataview: ShortDescr:: OldCalendarFilled'))
         print('Phone: month/year jump and one-tap navigation into an existing older note passed', flush=True)
 
-        d.tap(d.find(desc='Сегодня', down=False))
+        d.tap(d.find(desc='Обновить сегодняшний день', down=False))
         d.wait_for(lambda: str(self.today.year) in d.nodes(d.tree(), desc='Выбрать дату. Удерживайте, чтобы открыть сегодня')[0].get('text', ''))
         d.query('')
         calendar()
@@ -491,7 +491,7 @@ class ValuePartsTest(unittest.TestCase):
             '- [ ] #task/diary/fact SiblingTask\n'
             '### OtherChild\nSiblingKey:: IgnoreMe\n')
         e.put(self.relative, original)
-        d.tap(d.find(desc='Обновить', down=False))
+        d.tap(d.find(desc='Обновить сегодняшний день', down=False))
         d.query('HitKey')
         tree = d.tree()
         self.assertTrue(d.nodes(tree, desc='Развернуть раздел SearchParent'))

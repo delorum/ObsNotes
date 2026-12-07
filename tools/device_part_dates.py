@@ -52,7 +52,7 @@ class PartDatesTest(unittest.TestCase):
                              == self.dates(*offsets))
 
     def expect_date_label(self, offset):
-        expected = (self.today + dt.timedelta(days=offset)).strftime('%d.%m.%y')
+        expected = parts.editor_date_label(self.today + dt.timedelta(days=offset))
         self.assertEqual(expected, d.find(desc='Дата выбранного блока').get('text'))
 
     def choose_arrow(self, name):

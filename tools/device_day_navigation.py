@@ -117,6 +117,15 @@ def keyboard_shown():
     return bool(re.search(r'\bmInputShown=true\b', state))
 
 
+def daily_path(day):
+    names = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
+    months = ['', 'январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль',
+              'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь']
+    return (f'Дневник/Хроника/{day.year}/{(day.month - 1)//3 + 1}/'
+            f'{day.month:02}-{months[day.month]}/{day.isocalendar().year}-{day.isocalendar().week}-неделя/'
+            f'{day.isoformat()}-{names[day.weekday()]}.md')
+
+
 class DayNavigationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -143,13 +152,7 @@ class DayNavigationTest(unittest.TestCase):
         if APK:
             adb('install', '-r', APK)
         cls.today = dt.date.fromisoformat(adb('shell', 'date', '+%F').decode().strip())
-        day = cls.today
-        names = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
-        months = ['', 'январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль',
-                  'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь']
-        cls.relative = (f'Дневник/Хроника/{day.year}/{(day.month - 1)//3 + 1}/'
-                        f'{day.month:02}-{months[day.month]}/{day.isocalendar().year}-{day.isocalendar().week}-неделя/'
-                        f'{day.isoformat()}-{names[day.weekday()]}.md')
+        cls.relative = daily_path(cls.today)
         template = '## Заметки\n\nMoveMe\n\nTestMarker\n\n## Чеклист\n\n'
         template += ''.join(f'## Spacer{i:02}\n\n' for i in range(24))
         template += ('## Погода\n```dataviewjs\n'
@@ -181,6 +184,29 @@ class DayNavigationTest(unittest.TestCase):
         if preferences() != cls.original:
             raise AssertionError('Original preferences failed byte-for-byte restoration')
         adb('shell', 'rm', '-rf', PHONE)
+
+    def test_00_refresh_reopens_and_rereads_today_with_one_toolbar_button(self):
+        yesterday = self.today - dt.timedelta(days=1)
+        past = PHONE + '/' + daily_path(yesterday)
+        today = PHONE + '/' + self.relative
+        adb('shell', 'mkdir -p ' + shlex.quote(past.rsplit('/', 1)[0]))
+        adb('shell', 'cat > ' + shlex.quote(past), data='## Заметки\n\nPreviousDay\n'.encode())
+        refresh = 'Обновить сегодняшний день'
+        root = tree()
+        self.assertEqual(1, len(nodes(root, desc=refresh)))
+        self.assertFalse(nodes(root, desc='Сегодня'))
+        tap(find(desc='Предыдущий день'))
+        wait_for(lambda: bool(nodes(tree(), text='PreviousDay')))
+        try:
+            changed = self.source.replace('MoveMe', 'RefreshedToday')
+            adb('shell', 'cat > ' + shlex.quote(today), data=changed.encode())
+            tap(find(desc=refresh))
+            wait_for(lambda: bool(nodes(tree(), text='RefreshedToday')))
+            self.assertFalse(nodes(tree(), text='PreviousDay'))
+        finally:
+            adb('shell', 'cat > ' + shlex.quote(today), data=self.source.encode())
+            tap(find(desc=refresh))
+            wait_for(lambda: bool(nodes(tree(), text='MoveMe')))
 
     def test_0_date_and_search_follow_scroll_and_swipe_overwrites_the_query(self):
         controls = ('Предыдущий день', 'Следующий день', 'Поиск разделов')
@@ -251,7 +277,7 @@ class DayNavigationTest(unittest.TestCase):
         self.assertLessEqual(abs(before[1] - bounds(visible[0])[1]), 3)
 
     def test_5_moving_a_note_reads_shared_rules_and_compacts_the_actual_file(self):
-        tap(find(desc='Сегодня'))
+        tap(find(desc='Обновить сегодняшний день'))
         tap(find(text='MoveMe', down=False))
         wait_for(keyboard_shown)
         adb('shell', 'input', 'keyevent', '4')  # Hide the editor IME before routing controls.
@@ -282,7 +308,7 @@ class DayNavigationTest(unittest.TestCase):
         wait_for(keyboard_shown)
 
     def test_6_new_notes_entry_focuses_text_and_shows_keyboard_without_an_extra_tap(self):
-        tap(find(desc='Сегодня'))
+        tap(find(desc='Обновить сегодняшний день'))
         tap(find(desc='Новая заметка', down=False))
         self.assert_input_ready('')
         self.assertEqual('## Заметки', pending_editor()['heading'])
@@ -298,7 +324,7 @@ class DayNavigationTest(unittest.TestCase):
             ('SportAlias', 'Спорт и диета', '### Спорт и диета', 'DirectNested'),
         ]:
             with self.subTest(heading=heading):
-                tap(find(desc='Сегодня'))
+                tap(find(desc='Обновить сегодняшний день'))
                 query(search)
                 tap(find(desc='Новая заметка: ' + title))
                 self.assert_input_ready('')

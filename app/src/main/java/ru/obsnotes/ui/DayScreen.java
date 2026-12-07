@@ -30,8 +30,6 @@ public final class DayScreen {
 
     void chooseDate();
 
-    void today();
-
     void add(String heading);
 
     void edit(Markdown.Block block);
@@ -98,7 +96,7 @@ public final class DayScreen {
     day.setOnClickListener(v -> actions.chooseDate());
     day.setOnLongClickListener(
         v -> {
-          actions.today();
+          actions.refresh();
           return true;
         });
     day.setContentDescription("Выбрать дату. Удерживайте, чтобы открыть сегодня");

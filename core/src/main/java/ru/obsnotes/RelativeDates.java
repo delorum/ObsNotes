@@ -23,6 +23,11 @@ public final class RelativeDates {
     return date(path).format(BUTTON_FORMAT);
   }
 
+  public static String editorButtonLabel(String path) {
+    LocalDate day = date(path);
+    return day.format(BUTTON_FORMAT) + " " + DiaryLayout.weekday(day);
+  }
+
   public static LocalDate shortcut(String destinationPath, int days) {
     return date(destinationPath).plusDays(days);
   }

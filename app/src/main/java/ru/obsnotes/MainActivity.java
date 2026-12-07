@@ -303,21 +303,6 @@ public final class MainActivity extends AppCompatActivity {
     if (ui != null && !busy) ui.loading(false);
   }
 
-  private void loadDay() {
-    checklistContext = null;
-    navigateTo(day, true);
-  }
-
-  private void today() {
-    if (editor != null)
-      saveEditor(
-          () -> {
-            showDay();
-            navigateTo(LocalDate.now(), false);
-          });
-    else navigateTo(LocalDate.now(), false);
-  }
-
   private void navigateTo(LocalDate requested, boolean refresh) {
     if (busy) return;
     cancelNavigation();
@@ -490,12 +475,6 @@ public final class MainActivity extends AppCompatActivity {
                 showDateCalendar();
               }
 
-              public void today() {
-                if (!busy) {
-                  MainActivity.this.today();
-                }
-              }
-
               public void add(String heading) {
                 if (!busy) startEditor(null, heading);
               }
@@ -511,7 +490,9 @@ public final class MainActivity extends AppCompatActivity {
               }
 
               public void refresh() {
-                if (!busy) loadDay();
+                if (busy) return;
+                checklistContext = null;
+                navigateTo(LocalDate.now(), true);
               }
 
               public void searchChanged(String value) {

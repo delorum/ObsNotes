@@ -37,6 +37,6 @@ final class EditorDateRow {
   void update(EditorState state) {
     if (state.destinationPath.equals(path)) return;
     path = state.destinationPath;
-    date.setText(RelativeDates.buttonLabel(path));
+    date.setText(RelativeDates.editorButtonLabel(path));
   }
 }

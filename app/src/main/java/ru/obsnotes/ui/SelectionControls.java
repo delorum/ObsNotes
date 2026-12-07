@@ -70,9 +70,12 @@ final class SelectionControls {
             refresh();
           });
     } else {
-      if (connected) ui.action(ui.bar, ru.obsnotes.R.drawable.ic_today, "Сегодня", actions::today);
       if (connected)
-        ui.action(ui.bar, ru.obsnotes.R.drawable.ic_refresh, "Обновить", actions::refresh);
+        ui.action(
+            ui.bar,
+            ru.obsnotes.R.drawable.ic_refresh,
+            "Обновить сегодняшний день",
+            actions::refresh);
       ui.action(ui.bar, ru.obsnotes.R.drawable.ic_settings, "Настройки", actions::settings);
     }
   }

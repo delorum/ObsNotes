@@ -97,7 +97,7 @@ class GroupEditTest(unittest.TestCase):
         self.assertTrue(d.nodes(tree,text='2'))
         self.assertFalse(d.nodes(tree,text='One'))
         self.assertFalse(d.nodes(tree,desc='Настройки'))
-        self.assertFalse(d.nodes(tree,desc='Сегодня'))
+        self.assertFalse(d.nodes(tree,desc='Обновить сегодняшний день'))
         title=d.nodes(tree,text='ObsNotes')[0]
         count=d.nodes(tree,desc='Редактировать выбранные записи')[0]
         reset=d.nodes(tree,desc='Сбросить выбор')[0]

@@ -26,14 +26,14 @@ public class RelativeDatesTest {
   }
 
   @Test
-  public void onEachShortcutSelectionTheButtonShowsAnAbsoluteDate() {
+  public void onEachShortcutSelectionTheButtonShowsAnAbsoluteDateAndWeekday() {
     String destination = WorkDaily.path(LocalDate.of(2024, 3, 1));
     int[] offsets = {-2, -1, 1, 2};
-    String[] dates = {"28.02.24", "29.02.24", "02.03.24", "03.03.24"};
+    String[] dates = {"28.02.24 ср", "29.02.24 чт", "02.03.24 сб", "03.03.24 вс"};
     String[] labels = {"Позавчера", "Вчера", "Завтра", "Послезавтра"};
     for (int i = 0; i < offsets.length; i++) {
       LocalDate target = RelativeDates.shortcut(destination, offsets[i]);
-      assertEquals(dates[i], RelativeDates.buttonLabel(DiaryLayout.path(target)));
+      assertEquals(dates[i], RelativeDates.editorButtonLabel(DiaryLayout.path(target)));
       assertEquals(labels[i], RelativeDates.label(target, RelativeDates.date(destination)));
     }
   }

@@ -40,7 +40,7 @@ def save(payload):
 
 
 def capture():
-    d.tap(d.find(desc='Сегодня'))
+    d.tap(d.find(desc='Обновить сегодняшний день'))
     d.query('')
     d.tap(d.find(desc='Новая заметка', down=False))
 
@@ -95,7 +95,7 @@ class UsageTests(unittest.TestCase):
 
     def test_1_saved_primary_and_additional_assignments_are_counted(self):
         for payload in ('UsageA', 'UsageB'):
-            d.tap(d.find(desc='Сегодня'))
+            d.tap(d.find(desc='Обновить сегодняшний день'))
             d.query('temperature')
             d.tap(d.find(desc='Новая заметка: Погода'))
             type_text(payload)
@@ -141,7 +141,7 @@ class UsageTests(unittest.TestCase):
 
     def test_3_ordinary_edit_and_additional_picker_keep_history_and_frequency(self):
         before = history()
-        d.tap(d.find(desc='Сегодня'))
+        d.tap(d.find(desc='Обновить сегодняшний день'))
         d.query('temperature')
         d.tap(d.find(desc='Развернуть раздел Погода'))
         d.tap(d.find(text='UsageA'))
@@ -163,7 +163,7 @@ class UsageTests(unittest.TestCase):
 
     def test_4_failed_save_does_not_learn_and_keeps_external_changes(self):
         before = history()
-        d.tap(d.find(desc='Сегодня'))
+        d.tap(d.find(desc='Обновить сегодняшний день'))
         d.query('SportAlias')
         d.tap(d.find(desc='Новая заметка: Спорт и диета'))
         type_text('FailedUsage')
