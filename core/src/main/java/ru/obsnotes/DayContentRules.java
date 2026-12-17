@@ -69,10 +69,10 @@ public final class DayContentRules {
     String clean = CrossReferences.clean(line).strip();
     var field = Markdown.FIELD.matcher(clean);
     if (!field.matches() || !emptyDataviewValue(field.group(2))) return false;
-    // Template prompts are empty even for keys whose truly blank lines have JS exceptions.
+    // Keep the blank summary exceptions. A blank weather photo is always uncounted.
     if (!field.group(2).isBlank()) return true;
     String key = field.group(1);
-    return !Set.of("ФотоПогоды", "ShortDescr", "ShortDescrWeek").contains(key);
+    return !key.equals("ShortDescr") && !key.equals("ShortDescrWeek");
   }
 
   public boolean countable(String line) {

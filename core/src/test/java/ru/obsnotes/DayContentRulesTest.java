@@ -156,15 +156,41 @@ public class DayContentRulesTest {
   }
 
   @Test
-  public void jsKeyExceptionsForBlankValuesRemainButTemplatePromptsAreEmpty() {
-    for (String key : List.of("ФотоПогоды", "ShortDescr", "ShortDescrWeek"))
+  public void blankSummaryExceptionsRemainAndTemplatePromptsAreEmpty() {
+    for (String key : List.of("ShortDescr", "ShortDescrWeek"))
       assertTrue(DayContentRules.EMPTY.countable(key + "::"));
-    for (String key : List.of("Вес", "ShortDescrMonth", "ShortDescrYear"))
+    for (String key : List.of("Вес", "ShortDescrMonth", "ShortDescrYear", "ФотоПогоды"))
       assertFalse(DayContentRules.EMPTY.countable(key + "::"));
     assertFalse(DayContentRules.EMPTY.countable("Погода:: Заполни тестовое значение!"));
     assertTrue(DayContentRules.EMPTY.countable("- [ ] #task/other action"));
     assertTrue(
         DayContentRules.EMPTY.countable("- [x] #task/dairy/car Ездил на машине ✅ 2026-11-16"));
+  }
+
+  @Test
+  public void emptyWeatherFieldsStayVisibleAndOnlyFilledBlocksCount() {
+    String heading = "## Погода";
+    var empty =
+        new Markdown(
+            heading
+                + "\n\nПогода:: Заполни погоду!\n\n"
+                + "ВоЧтоОдевалсяНаУлицу::\n\n"
+                + "Температура:: Заполни температуру!\n\n"
+                + "ФотоПогоды::\n");
+    var weather = section(empty, heading);
+    assertEquals(4, weather.items().size());
+    assertEquals("ФотоПогоды::", weather.items().get(3).view().text());
+    assertEquals(0, weather.count());
+
+    var withForecast = InlineFields.write(empty, Map.of("Температура", "+3"), heading, TEMPLATE);
+    assertEquals(1, section(withForecast, heading).count());
+
+    var withPhoto =
+        InlineFields.write(empty, Map.of("ФотоПогоды", "![[weather.jpg]]"), heading, TEMPLATE);
+    assertEquals(1, section(withPhoto, heading).count());
+    var cleared = InlineFields.write(withPhoto, Map.of("ФотоПогоды", ""), heading, TEMPLATE);
+    assertEquals(empty.text, cleared.text);
+    assertEquals(0, section(cleared, heading).count());
   }
 
   @Test
