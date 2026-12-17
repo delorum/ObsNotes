@@ -412,6 +412,10 @@ final class EditorPartsScreen {
       parent.tagTextChanged();
     }
 
+    public void dateChanged(EditorDateRow row) {
+      parent.dateChanged(row);
+    }
+
     public void destination() {
       parent.destination();
     }

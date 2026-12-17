@@ -41,6 +41,7 @@ public final class MainActivity extends AppCompatActivity {
   private final ExecutorService calendarIo = Executors.newSingleThreadExecutor();
   private android.app.Dialog dateCalendar;
   private com.google.android.material.button.MaterialButton nextDayButton;
+  private EditorDateRow editorDateRow;
   private final NextDayAvailability nextDays = new NextDayAvailability();
   private long navigationVersion;
   private boolean navigationPending = false, polling = false;
@@ -100,6 +101,7 @@ public final class MainActivity extends AppCompatActivity {
             checkNextDay();
             refreshQuietly();
           }
+          if (screen.equals("editor") && !busy) checkNextDay();
           handler.postDelayed(this, 5000);
         }
       };
@@ -210,7 +212,7 @@ public final class MainActivity extends AppCompatActivity {
                   if (isDestroyed()) return;
                   busy = false;
                   ui.busy(false);
-                  updateNextDayButton();
+                  updateDateArrows();
                   lastError = null;
                   done.accept(result);
                 });
@@ -220,7 +222,7 @@ public final class MainActivity extends AppCompatActivity {
                   if (isDestroyed()) return;
                   busy = false;
                   ui.busy(false);
-                  updateNextDayButton();
+                  updateDateArrows();
                   lastError = DayNavigation.message(error);
                   ui.error(lastError);
                   if ((error instanceof VaultRepository.Conflict || DayNavigation.missing(error))
@@ -421,6 +423,7 @@ public final class MainActivity extends AppCompatActivity {
 
   private void showDay() {
     releaseRelationsScreen();
+    editorDateRow = null;
     screen = "day";
     nextDayButton =
         DayScreen.show(
@@ -589,18 +592,26 @@ public final class MainActivity extends AppCompatActivity {
     return connected && nextDays.available(vault, day);
   }
 
-  private void updateNextDayButton() {
+  private void updateDateArrows() {
     if (screen.equals("day") && nextDayButton != null)
-      DayScreen.setNextEnabled(nextDayButton, !busy && nextDayIsAvailable());
+      Ui.setArrowEnabled(nextDayButton, !busy && nextDayIsAvailable());
+    else if (screen.equals("editor") && editorDateRow != null)
+      editorDateRow.setForwardEnabled(
+          !busy && nextDays.editorForwardEnabled(vault, editorDateRow.selected(), LocalDate.now()));
   }
 
   private void checkNextDay() {
-    if (!connected || !screen.equals("day")) return;
-    var request = nextDays.request(vault, day, SystemClock.elapsedRealtime());
+    if (!connected) return;
+    LocalDate reference = day;
+    if (screen.equals("editor") && editorDateRow != null) {
+      reference = LocalDate.now();
+      updateDateArrows();
+      if (!editorDateRow.selected().equals(reference)) return;
+    } else if (!screen.equals("day")) return;
+    var request = nextDays.request(vault, reference, SystemClock.elapsedRealtime());
     if (request == null) return;
     if (availabilityJob != null) availabilityJob.cancel(true);
     SafVaultStorage selectedStorage = storage;
-    updateNextDayButton();
     availabilityJob =
         availabilityIo.submit(
             () -> {
@@ -616,7 +627,7 @@ public final class MainActivity extends AppCompatActivity {
                   () -> {
                     if (isDestroyed() || storage != selectedStorage) return;
                     if (nextDays.complete(request, result, SystemClock.elapsedRealtime()))
-                      updateNextDayButton();
+                      updateDateArrows();
                   });
             });
   }
@@ -757,6 +768,11 @@ public final class MainActivity extends AppCompatActivity {
 
           public void replaceTag(EditorState.TagChip tag) {
             pickTagReplacement(tag);
+          }
+
+          public void dateChanged(EditorDateRow row) {
+            editorDateRow = row;
+            checkNextDay();
           }
 
           public void destination() {
@@ -1153,6 +1169,7 @@ public final class MainActivity extends AppCompatActivity {
     cancelNavigation();
     var seed =
         new RelationTree.Seed(part.sourcePath, part.sourceSnapshot, part.start, part.original);
+    editorDateRow = null;
     screen = "relations";
     var target = new RelationsScreen(ui, seed.key(), this::closeRelations, this::editRelated);
     relationsScreen = target;

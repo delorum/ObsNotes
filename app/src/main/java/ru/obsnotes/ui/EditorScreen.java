@@ -32,6 +32,8 @@ public final class EditorScreen {
       routesChanged();
     }
 
+    void dateChanged(EditorDateRow row);
+
     void destination();
 
     void destination(int days);

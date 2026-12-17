@@ -58,6 +58,25 @@ public class NextDayAvailabilityTest {
     assertNotNull(cache.request("one", DATE, 4));
   }
 
+  @Test
+  public void editorDisablesBothForwardShortcutsOnlyOnTodayWithoutTomorrow() {
+    var cache = new NextDayAvailability();
+    var today = LocalDate.of(2026, 12, 31);
+    var yesterday = today.minusDays(1);
+    var tomorrow = today.plusDays(1);
+    var check = cache.request("vault", today, 0);
+    assertFalse(cache.editorForwardEnabled("vault", today, today));
+    cache.complete(check, false, 1);
+    assertFalse(cache.editorForwardEnabled("vault", today, today));
+    assertTrue(cache.editorForwardEnabled("vault", yesterday, today));
+    assertTrue(cache.editorForwardEnabled("vault", tomorrow, today));
+    cache.complete(cache.request("vault", today, 5001), true, 5002);
+    assertTrue(cache.editorForwardEnabled("vault", today, today));
+    assertFalse(cache.editorForwardEnabled("other", today, today));
+    assertFalse(cache.editorForwardEnabled("vault", tomorrow, tomorrow));
+    assertTrue(cache.editorForwardEnabled("vault", today, tomorrow));
+  }
+
   private static final class MetadataStorage implements VaultStorage {
     final List<String> probes = new ArrayList<>();
     boolean exists;

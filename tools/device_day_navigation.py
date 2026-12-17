@@ -208,6 +208,22 @@ class DayNavigationTest(unittest.TestCase):
             tap(find(desc=refresh))
             wait_for(lambda: bool(nodes(tree(), text='MoveMe')))
 
+    def test_01_editor_forward_buttons_disabled_today_without_tomorrow(self):
+        tap(find(desc='Новая заметка', down=False))
+        wait_for(keyboard_shown)
+        adb('shell', 'input', 'keyevent', '4')
+        root = tree()
+        for label in ('На день вперёд', 'На два дня вперёд'):
+            arrow = nodes(root, desc=label)[0]
+            self.assertEqual('false', arrow.get('enabled'))
+            tap(arrow)
+        root = tree()
+        self.assertFalse(nodes(root, text='Заметка не найдена'))
+        for label in ('На день назад', 'На два дня назад', 'Дата выбранного блока'):
+            self.assertEqual('true', nodes(root, desc=label)[0].get('enabled'))
+        tap(find(desc='Назад', down=False))
+        wait_for(lambda: bool(nodes(tree(), desc='Поиск разделов')))
+
     def test_0_date_and_search_follow_scroll_and_swipe_overwrites_the_query(self):
         controls = ('Предыдущий день', 'Следующий день', 'Поиск разделов')
         before = tree()

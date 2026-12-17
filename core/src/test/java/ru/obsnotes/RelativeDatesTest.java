@@ -33,7 +33,7 @@ public class RelativeDatesTest {
     String[] labels = {"Позавчера", "Вчера", "Завтра", "Послезавтра"};
     for (int i = 0; i < offsets.length; i++) {
       LocalDate target = RelativeDates.shortcut(destination, offsets[i]);
-      assertEquals(dates[i], RelativeDates.editorButtonLabel(DiaryLayout.path(target)));
+      assertEquals(dates[i], RelativeDates.editorButtonLabel(target));
       assertEquals(labels[i], RelativeDates.label(target, RelativeDates.date(destination)));
     }
   }

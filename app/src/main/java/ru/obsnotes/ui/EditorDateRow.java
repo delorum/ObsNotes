@@ -4,13 +4,16 @@ import android.util.TypedValue;
 import android.widget.LinearLayout;
 import androidx.core.widget.TextViewCompat;
 import com.google.android.material.button.MaterialButton;
+import java.time.LocalDate;
 import ru.obsnotes.EditorState;
 import ru.obsnotes.R;
 import ru.obsnotes.RelativeDates;
 
-final class EditorDateRow {
+public final class EditorDateRow {
   final LinearLayout view;
-  private final MaterialButton date;
+  private final MaterialButton date, next, nextTwo;
+  private final EditorScreen.Actions actions;
+  private LocalDate selected;
   private String path;
 
   EditorDateRow(Ui ui, EditorState state, EditorScreen.Actions actions) {
@@ -22,7 +25,7 @@ final class EditorDateRow {
     ui.action(row, R.drawable.ic_left, "На день назад", () -> actions.destination(-1));
     date = ui.button("", actions::destination);
     date.setContentDescription("Дата выбранного блока");
-    update(state);
+    this.actions = actions;
     date.setSingleLine(true);
     date.setPadding(0, 0, 0, 0);
     date.setInsetTop(0);
@@ -30,13 +33,27 @@ final class EditorDateRow {
     TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
         date, 10, 14, 1, TypedValue.COMPLEX_UNIT_SP);
     row.addView(date, new LinearLayout.LayoutParams(0, ui.dp(48), 1));
-    ui.action(row, R.drawable.ic_right, "На день вперёд", () -> actions.destination(1));
-    ui.action(row, R.drawable.ic_double_right, "На два дня вперёд", () -> actions.destination(2));
+    next = ui.action(row, R.drawable.ic_right, "На день вперёд", () -> actions.destination(1));
+    nextTwo =
+        ui.action(
+            row, R.drawable.ic_double_right, "На два дня вперёд", () -> actions.destination(2));
+    update(state);
+  }
+
+  public LocalDate selected() {
+    return selected;
+  }
+
+  public void setForwardEnabled(boolean enabled) {
+    Ui.setArrowEnabled(next, enabled);
+    Ui.setArrowEnabled(nextTwo, enabled);
   }
 
   void update(EditorState state) {
     if (state.destinationPath.equals(path)) return;
     path = state.destinationPath;
-    date.setText(RelativeDates.editorButtonLabel(path));
+    selected = RelativeDates.date(path);
+    date.setText(RelativeDates.editorButtonLabel(selected));
+    actions.dateChanged(this);
   }
 }

@@ -33,6 +33,10 @@ public final class NextDayAvailability {
     return matches(vault, date) && available;
   }
 
+  public boolean editorForwardEnabled(String vault, LocalDate selected, LocalDate today) {
+    return !selected.equals(today) || available(vault, today);
+  }
+
   public void clear() {
     current = null;
     checking = available = false;

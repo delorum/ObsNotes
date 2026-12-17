@@ -1,6 +1,5 @@
 package ru.obsnotes.ui;
 
-import android.content.res.ColorStateList;
 import android.view.View;
 import android.widget.*;
 import com.google.android.material.button.MaterialButton;
@@ -103,7 +102,7 @@ public final class DayScreen {
     ui.weighted(dates, day);
     MaterialButton next =
         ui.icon(ru.obsnotes.R.drawable.ic_right, "Следующий день", () -> actions.navigate(1));
-    setNextEnabled(next, nextDayEnabled);
+    Ui.setArrowEnabled(next, nextDayEnabled);
     dates.addView(next, new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
     LinearLayout.LayoutParams dateLayout = new LinearLayout.LayoutParams(-1, -2);
     dateLayout.bottomMargin = ui.dp(8);
@@ -200,11 +199,6 @@ public final class DayScreen {
       search.setSelection(search.length());
     } else ui.body.requestFocus();
     return next;
-  }
-
-  public static void setNextEnabled(MaterialButton button, boolean enabled) {
-    button.setEnabled(enabled);
-    button.setIconTint(ColorStateList.valueOf(enabled ? Ui.INK : Ui.DISABLED));
   }
 
   private static void section(

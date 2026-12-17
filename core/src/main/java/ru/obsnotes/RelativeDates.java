@@ -23,8 +23,7 @@ public final class RelativeDates {
     return date(path).format(BUTTON_FORMAT);
   }
 
-  public static String editorButtonLabel(String path) {
-    LocalDate day = date(path);
+  public static String editorButtonLabel(LocalDate day) {
     return day.format(BUTTON_FORMAT) + " " + DiaryLayout.weekday(day);
   }
 

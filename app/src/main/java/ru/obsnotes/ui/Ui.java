@@ -148,8 +148,17 @@ public final class Ui {
     return b;
   }
 
-  public void action(LinearLayout parent, int resource, String label, Runnable click) {
-    parent.addView(icon(resource, label, click), new LinearLayout.LayoutParams(dp(48), dp(48)));
+  public MaterialButton action(LinearLayout parent, int resource, String label, Runnable click) {
+    var button = icon(resource, label, click);
+    parent.addView(button, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    return button;
+  }
+
+  public static void setArrowEnabled(MaterialButton button, boolean enabled) {
+    button.setEnabled(enabled);
+    int color = enabled ? INK : DISABLED;
+    if (button.getIconTint() == null || button.getIconTint().getDefaultColor() != color)
+      button.setIconTint(ColorStateList.valueOf(color));
   }
 
   public void page(String title, Runnable back) {
