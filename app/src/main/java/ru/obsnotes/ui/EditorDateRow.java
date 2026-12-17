@@ -44,9 +44,9 @@ public final class EditorDateRow {
     return selected;
   }
 
-  public void setForwardEnabled(boolean enabled) {
-    Ui.setArrowEnabled(next, enabled);
-    Ui.setArrowEnabled(nextTwo, enabled);
+  public void setForwardEnabled(boolean oneDay, boolean twoDays) {
+    Ui.setArrowEnabled(next, oneDay);
+    Ui.setArrowEnabled(nextTwo, twoDays);
   }
 
   void update(EditorState state) {

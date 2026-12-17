@@ -294,8 +294,12 @@ class EditorPartsTest(unittest.TestCase):
         expect(1)
 
         hide_ime()
-        d.tap(d.find(desc=labels[4]))  # +2 from +1, i.e. the absent +3 fixture.
-        d.wait_for(lambda: bool(d.nodes(d.tree(), text='Заметка не найдена')))
+        # From +1 the +2 fixture exists, while +3 is absent.
+        self.assertEqual('true', d.find(desc=labels[3]).get('enabled'))
+        disabled = d.find(desc=labels[4])
+        self.assertEqual('false', disabled.get('enabled'))
+        d.tap(disabled)
+        self.assertFalse(d.nodes(d.tree(), text='Заметка не найдена'))
         expect(1)
         self.assertFalse(d.nodes(d.tree(), text='Остаться'))
         self.assertEqual(self.source, d.adb('exec-out', 'cat', d.PHONE+'/'+self.relative).decode())

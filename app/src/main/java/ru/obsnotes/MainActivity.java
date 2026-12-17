@@ -37,12 +37,13 @@ public final class MainActivity extends AppCompatActivity {
   private final ExecutorService navigationIo = Executors.newSingleThreadExecutor();
   private Future<?> navigationJob;
   private final ExecutorService availabilityIo = Executors.newSingleThreadExecutor();
-  private Future<?> availabilityJob;
+  private Future<?> availabilityJob, secondDayJob;
   private final ExecutorService calendarIo = Executors.newSingleThreadExecutor();
   private android.app.Dialog dateCalendar;
   private com.google.android.material.button.MaterialButton nextDayButton;
   private EditorDateRow editorDateRow;
   private final NextDayAvailability nextDays = new NextDayAvailability();
+  private final NextDayAvailability secondDays = new NextDayAvailability(2);
   private long navigationVersion;
   private boolean navigationPending = false, polling = false;
   private final ExecutorService relationIo = Executors.newSingleThreadExecutor();
@@ -247,6 +248,7 @@ public final class MainActivity extends AppCompatActivity {
   private void connect(String value) {
     if (dateCalendar != null) dateCalendar.dismiss();
     nextDays.clear();
+    secondDays.clear();
     passwords.close();
     handler.removeCallbacks(expirePassword);
     cancelWeather();
@@ -597,39 +599,42 @@ public final class MainActivity extends AppCompatActivity {
       Ui.setArrowEnabled(nextDayButton, !busy && nextDayIsAvailable());
     else if (screen.equals("editor") && editorDateRow != null)
       editorDateRow.setForwardEnabled(
-          !busy && nextDays.editorForwardEnabled(vault, editorDateRow.selected(), LocalDate.now()));
+          !busy && nextDays.available(vault, editorDateRow.selected()),
+          !busy && secondDays.available(vault, editorDateRow.selected()));
   }
 
   private void checkNextDay() {
     if (!connected) return;
-    LocalDate reference = day;
-    if (screen.equals("editor") && editorDateRow != null) {
-      reference = LocalDate.now();
-      updateDateArrows();
-      if (!editorDateRow.selected().equals(reference)) return;
-    } else if (!screen.equals("day")) return;
-    var request = nextDays.request(vault, reference, SystemClock.elapsedRealtime());
-    if (request == null) return;
-    if (availabilityJob != null) availabilityJob.cancel(true);
+    boolean editing = screen.equals("editor") && editorDateRow != null;
+    if (!editing && !screen.equals("day")) return;
+    LocalDate reference = editing ? editorDateRow.selected() : day;
+    availabilityJob = probeDay(nextDays, reference, availabilityJob);
+    if (editing) secondDayJob = probeDay(secondDays, reference, secondDayJob);
+    updateDateArrows();
+  }
+
+  private Future<?> probeDay(NextDayAvailability cache, LocalDate reference, Future<?> previous) {
+    var request = cache.request(vault, reference, SystemClock.elapsedRealtime());
+    if (request == null) return previous;
+    if (previous != null) previous.cancel(true);
     SafVaultStorage selectedStorage = storage;
-    availabilityJob =
-        availabilityIo.submit(
-            () -> {
-              boolean available;
-              try {
-                available = DayNavigation.hasNext(selectedStorage, request.date());
-              } catch (Exception error) {
-                // A failed background probe never blocks navigation or changes the displayed note.
-                available = false;
-              }
-              boolean result = available;
-              runOnUiThread(
-                  () -> {
-                    if (isDestroyed() || storage != selectedStorage) return;
-                    if (nextDays.complete(request, result, SystemClock.elapsedRealtime()))
-                      updateDateArrows();
-                  });
-            });
+    return availabilityIo.submit(
+        () -> {
+          boolean available;
+          try {
+            available = request.exists(selectedStorage);
+          } catch (Exception error) {
+            // A failed background probe never blocks navigation or changes the displayed note.
+            available = false;
+          }
+          boolean result = available;
+          runOnUiThread(
+              () -> {
+                if (isDestroyed() || storage != selectedStorage) return;
+                if (cache.complete(request, result, SystemClock.elapsedRealtime()))
+                  updateDateArrows();
+              });
+        });
   }
 
   private void showDayKeepingPosition() {

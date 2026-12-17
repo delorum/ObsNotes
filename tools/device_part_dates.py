@@ -79,6 +79,8 @@ class PartDatesTest(unittest.TestCase):
         parts.hide_ime()
         self.expect_parts(1, -1, 0)
         self.expect_date_label(-1)
+        for label in ('На день вперёд', 'На два дня вперёд'):
+            self.assertEqual('true', d.find(desc=label).get('enabled'))
         d.tap(d.find(desc='На два дня назад'))  # The day at -3 is absent.
         d.wait_for(lambda: bool(d.nodes(d.tree(), text='Заметка не найдена')))
         self.expect_parts(1, -1, 0)
@@ -87,6 +89,8 @@ class PartDatesTest(unittest.TestCase):
         self.assertIsNotNone(d.find(desc='Дата части 2'))
         parts.caret(3)
         self.expect_date_label(0)
+        self.assertEqual('true', d.find(desc='На день вперёд').get('enabled'))
+        self.assertEqual('false', d.find(desc='На два дня вперёд').get('enabled'))
         print('Cursor, picker, arrows and missing dates act on individual parts', flush=True)
         d.tap(d.find(desc='Сохранить', down=False))
         d.wait_for(lambda: bool(d.nodes(d.tree(), text='StaysHere')))

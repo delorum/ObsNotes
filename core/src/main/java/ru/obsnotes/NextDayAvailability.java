@@ -1,12 +1,27 @@
 package ru.obsnotes;
 
+import java.io.IOException;
 import java.time.LocalDate;
 
 /** UI-thread cache for asynchronous next-day probes, using a monotonic millisecond clock. */
 public final class NextDayAvailability {
   private static final long REFRESH_MS = 5000;
 
-  public record Request(String vault, LocalDate date, long version) {}
+  private final int daysAhead;
+
+  public NextDayAvailability() {
+    this(1);
+  }
+
+  public NextDayAvailability(int daysAhead) {
+    this.daysAhead = daysAhead;
+  }
+
+  public record Request(String vault, LocalDate date, long version, int daysAhead) {
+    public boolean exists(VaultStorage storage) throws IOException {
+      return storage.exists(DiaryLayout.path(date.plusDays(daysAhead)));
+    }
+  }
 
   private Request current;
   private long version, checkedAt;
@@ -16,7 +31,7 @@ public final class NextDayAvailability {
     boolean same = matches(vault, date);
     if (same && (checking || now - checkedAt < REFRESH_MS)) return null;
     if (!same) available = false;
-    current = new Request(vault, date, ++version);
+    current = new Request(vault, date, ++version, daysAhead);
     checking = true;
     return current;
   }
@@ -31,10 +46,6 @@ public final class NextDayAvailability {
 
   public boolean available(String vault, LocalDate date) {
     return matches(vault, date) && available;
-  }
-
-  public boolean editorForwardEnabled(String vault, LocalDate selected, LocalDate today) {
-    return !selected.equals(today) || available(vault, today);
   }
 
   public void clear() {
