@@ -122,6 +122,8 @@ public final class EditorParts {
               && spans.size() == parts.size()
               && prefix <= parts.get(0).start()
               && oldEnd > parts.get(0).end();
+      PartLinks changedGraph = effectiveLinks().copy();
+      boolean inheritedLinks = false;
       int slot = 0;
       for (int[] range : spans) {
         List<Part> contributors = new ArrayList<>();
@@ -168,6 +170,14 @@ public final class EditorParts {
             form.secretOpen = true;
           }
           form.partId = UUID.randomUUID().toString();
+          // A split creates a sibling with its own references, never a duplicate root.
+          var parents = changedGraph.refs(origin.form().partId);
+          if (!parents.isEmpty()) {
+            changedGraph.set(
+                form.partId,
+                parents.stream().map(ref -> ref.key(UUID.randomUUID().toString())).toList());
+            inheritedLinks = true;
+          }
           if (form.valueBound() || form.kind != Markdown.Kind.SECTION) {
             form.fieldPrefix = form.taskShell = "";
             form.editFields = false;
@@ -260,7 +270,6 @@ public final class EditorParts {
       }
       Set<String> ids = new HashSet<>();
       for (Part part : result) ids.add(part.form().partId);
-      PartLinks changedGraph = effectiveLinks().copy();
       if (!merged.isEmpty()) {
         PartLinks remapped = new PartLinks();
         remapped.configured = changedGraph.configured;
@@ -290,10 +299,12 @@ public final class EditorParts {
         changedGraph = remapped;
       }
       if (changedGraph.configured) changedGraph.validate(ids);
-      if (!merged.isEmpty()) links.assign(changedGraph);
       parts.clear();
       parts.addAll(result);
-      if (!merged.isEmpty()) syncRawLinks();
+      if (inheritedLinks || !merged.isEmpty()) {
+        links.assign(changedGraph);
+        syncRawLinks();
+      }
       baseline = next;
       selected = Math.min(selected, parts.size() - 1);
       error = "";
@@ -594,7 +605,7 @@ public final class EditorParts {
     return linked || !effectiveLinks().rootIds().isEmpty();
   }
 
-  /** Freeze the old checkbox's star as explicit edges; new parts stay independent. */
+  /** Freeze the old checkbox's star as explicit edges before editing. */
   public void migrateLegacyLinks() {
     if (!linked) return;
     configureLinks();

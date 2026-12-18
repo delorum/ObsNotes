@@ -617,7 +617,7 @@ public class EditorPartsTest {
   }
 
   @Test
-  public void legacyCheckboxRecoveryKeepsExistingEdgesButDoesNotAutoLinkNewParts() {
+  public void legacyCheckboxRecoveryInheritsOnlyThePrecedingPartsCurrentLinks() {
     var s = editor();
     s.edit("Alpha\n\nBeta");
     s.parts.linked = true;
@@ -627,7 +627,12 @@ public class EditorPartsTest {
     assertEquals(1, s.parts.links.parents.size());
     s.edit("Alpha\n\nBeta\n\nGamma");
     assertEquals("", s.parts.error);
-    assertEquals(1, s.parts.links.parents.size());
-    assertEquals("Связь", s.parts.relationLabel(2));
+    assertEquals(2, s.parts.links.parents.size());
+    assertEquals("К части 1", s.parts.relationLabel(2));
+    s.parts.removeReference(2, s.parts.references(2).get(0).key());
+    s.edit("Alpha\n\nBeta\n\nGamma\n\nDelta");
+    assertEquals("К части 1", s.parts.relationLabel(1));
+    assertTrue(s.parts.references(2).isEmpty());
+    assertTrue(s.parts.references(3).isEmpty());
   }
 }

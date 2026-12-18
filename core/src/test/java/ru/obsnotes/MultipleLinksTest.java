@@ -76,6 +76,59 @@ public class MultipleLinksTest {
   }
 
   @Test
+  public void typingAfterBlankLineInheritsOrderedParentsWithIndependentChips() {
+    var m = doc(ref("one") + "\n" + ref("two") + "\nAlpha");
+    var s = edit(m, "Alpha");
+    var original = s.parts.references(0);
+    s.edit("Alpha\n");
+    s.edit("Alpha\n\n");
+    s.edit("Alpha\n\nB");
+    var inherited = s.parts.references(1);
+    s.edit("Alpha\n\nBeta");
+    assertEquals(inherited, s.parts.references(1));
+    assertEquals(List.of("one", "two"), inherited.stream().map(EventLink::id).toList());
+    assertNotEquals(original.get(0).key(), inherited.get(0).key());
+    s.parts.removeReference(1, inherited.get(0).key());
+    assertEquals(original, s.parts.references(0));
+    var result = saved(s, m);
+    assertEquals(2, Events.parents(PATH, result.blocks.get(0).text()).size());
+    assertEquals(
+        List.of(new Events.Parent(PATH, "two")), Events.parents(PATH, result.blocks.get(1).text()));
+  }
+
+  @Test
+  public void splitInheritsLocalAndPendingParentsWithoutDuplicatingRoots() {
+    var m = doc("Alpha\n\nCandidate");
+    var s = edit(m, "Alpha");
+    s.edit("Alpha\n\nBeta");
+    s.parts.addInternal(1, 0, null);
+    s.parts.addExternal(1, candidate(PATH, "Candidate"), m.text, null);
+    s.parts.makeRoot(1);
+    s.edit("Alpha\n\nBeta\n\nGamma");
+    assertTrue(s.parts.isRoot(1));
+    assertFalse(s.parts.isRoot(2));
+    assertEquals(
+        s.parts.references(1).stream().map(EventLink::identity).toList(),
+        s.parts.references(2).stream().map(EventLink::identity).toList());
+    var result = saved(s, m);
+    var parents = Events.parents(PATH, result.blocks.get(1).text());
+    assertEquals(2, parents.size());
+    assertEquals(parents, Events.parents(PATH, result.blocks.get(2).text()));
+    assertEquals(3, result.blocks.stream().filter(b -> !Events.rootId(b.text()).isEmpty()).count());
+  }
+
+  @Test
+  public void mergingBackAfterSplitDeduplicatesInheritedParents() {
+    var m = doc(ref("one") + "\nAlpha\nBeta");
+    var s = edit(m, "Alpha");
+    s.edit("Alpha\n\nBeta");
+    assertEquals(1, s.parts.references(1).size());
+    s.edit("Alpha\nBeta");
+    assertEquals(1, s.parts.references(0).size());
+    assertTrue(plan(s, m).isEmpty());
+  }
+
+  @Test
   public void replaceAndDeleteAreIndependentAndReturnToOriginalWithoutWrite() {
     var m = doc(ref("one") + "\n" + ref("two") + "\nText");
     var s = edit(m, "Text");
@@ -328,12 +381,17 @@ public class MultipleLinksTest {
       assertEquals(
           List.of(OTHER, PATH), changes.stream().map(VaultRepository.Change::path).toList());
       var moved = new Markdown(changes.get(0).after());
-      assertEquals(
-          List.of(absolute(ref("one"))),
+      var additions =
           moved.blocks.stream()
-              .flatMap(block -> Events.prefix(OTHER, block.text()).links().stream())
-              .map(Events.Leading::raw)
-              .toList());
+              .filter(b -> b.text().contains("Child") || b.text().contains("Second part"))
+              .toList();
+      assertEquals(parts == 2 ? 2 : 1, additions.size());
+      for (var addition : additions)
+        assertEquals(
+            List.of(absolute(ref("one"))),
+            Events.prefix(OTHER, addition.text()).links().stream()
+                .map(Events.Leading::raw)
+                .toList());
       assertTrue(changes.get(1).after().contains("Root-one ^one"));
       assertFalse(changes.get(1).after().contains("Child"));
       assertEquals(parts == 2, moved.text.contains("Second part"));
