@@ -224,6 +224,42 @@ class DayNavigationTest(unittest.TestCase):
         tap(find(desc='Назад', down=False))
         wait_for(lambda: bool(nodes(tree(), desc='Поиск разделов')))
 
+    def test_02_editor_returns_to_scrolled_section_on_save_and_back(self):
+        heading = 'Развернуть раздел Spacer12'
+        find(desc=heading)
+        scroll()
+        tap(find(desc=heading, down=False))
+        before = tree()
+        y = bounds(nodes(before, desc=heading)[0])[1]
+        collapsed = not nodes(before, desc='Поиск разделов')
+
+        def assert_position():
+            wait_for(lambda: bool(nodes(tree(), desc=heading)))
+            root = tree()
+            self.assertLessEqual(abs(bounds(nodes(root, desc=heading)[0])[1] - y), 3)
+            self.assertEqual(collapsed, not nodes(root, desc='Поиск разделов'))
+
+        tap(nodes(before, desc='Новая заметка: Spacer12')[0])
+        wait_for(keyboard_shown)
+        adb('shell', 'input', 'text', 'MiddleEntry')
+        tap(find(desc='Сохранить', down=False))
+        assert_position()
+        tap(find(text='MiddleEntry'))
+        wait_for(keyboard_shown)
+        tap(find(desc='Назад', down=False))
+        assert_position()
+        tap(find(text='MiddleEntry'))
+        wait_for(keyboard_shown)
+        adb('shell', 'input', 'text', 'Edited')
+        adb('shell', 'input', 'keyevent', '4')
+        wait_for(lambda: not keyboard_shown())
+        adb('shell', 'input', 'keyevent', '4')
+        assert_position()
+        self.assertTrue(nodes(tree(), text='MiddleEntryEdited'))
+        tap(find(desc=heading))
+        tap(find(desc='Обновить сегодняшний день'))
+        wait_for(lambda: bool(nodes(tree(), text='MoveMe')))
+
     def test_0_date_and_search_follow_scroll_and_swipe_overwrites_the_query(self):
         controls = ('Предыдущий день', 'Следующий день', 'Поиск разделов')
         before = tree()

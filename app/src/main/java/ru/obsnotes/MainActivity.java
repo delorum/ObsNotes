@@ -75,9 +75,9 @@ public final class MainActivity extends AppCompatActivity {
     workError = loaded.error();
   }
 
-  private record TaskViewport(String path, int line, int y) {}
+  private record DayViewport(String path, int y, boolean controlsCollapsed) {}
 
-  private TaskViewport taskViewport;
+  private DayViewport editorOrigin;
   private boolean busy = false, connected = false;
   private volatile boolean destroying;
   private boolean foreground = false, conflictPending = false;
@@ -522,7 +522,6 @@ public final class MainActivity extends AppCompatActivity {
                 cancelNavigation();
                 try {
                   editor = EditorState.editTask(path, document, template, task);
-                  taskViewport = new TaskViewport(path, task.start(), ui.scroll.getScrollY());
                   recovery.save(editor, vault);
                   showEditor();
                 } catch (IllegalArgumentException error) {
@@ -637,15 +636,20 @@ public final class MainActivity extends AppCompatActivity {
         });
   }
 
-  private void showDayKeepingPosition() {
-    showDayAt(ui.scroll.getScrollY(), ui.controlsCollapsed());
+  private DayViewport dayViewport() {
+    return new DayViewport(path, ui.scroll.getScrollY(), ui.controlsCollapsed());
   }
 
-  private void showDayAt(int y, boolean controlsCollapsed) {
+  private void showDayKeepingPosition() {
+    showDayAt(dayViewport());
+  }
+
+  private void showDayAt(DayViewport origin) {
     showDay();
-    if (controlsCollapsed) ui.collapseControls();
+    if (origin == null || !origin.path().equals(path)) return;
+    if (origin.controlsCollapsed()) ui.collapseControls();
     var scroll = ui.scroll;
-    ui.afterLayout(scroll, () -> scroll.scrollTo(0, y));
+    ui.afterLayout(scroll, () -> scroll.scrollTo(0, origin.y()));
   }
 
   private void home() {
@@ -664,7 +668,6 @@ public final class MainActivity extends AppCompatActivity {
     if (busy || document == null) return;
     cancelWeather();
     cancelNavigation();
-    taskViewport = null;
     try {
       Map<String, Markdown> sources = new LinkedHashMap<>();
       sources.put(path, document);
@@ -695,7 +698,6 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private void startEditor(Markdown.Block block, String heading) {
-    taskViewport = null;
     cancelWeather();
     cancelNavigation();
     if (document == null) return;
@@ -725,6 +727,7 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private void showEditor() {
+    if (screen.equals("day")) editorOrigin = dayViewport();
     releaseRelationsScreen();
     cancelNavigation();
     editor.initializeRoutes(template);
@@ -1296,12 +1299,11 @@ public final class MainActivity extends AppCompatActivity {
         result -> {
           editor = null;
           conflictPending = false;
-          taskViewport = null;
           path = result.opened().path();
           day = LocalDate.parse(DiaryLayout.fileName(path).substring(0, 10));
           document = result.opened().document();
           setWork(result.work());
-          showDay();
+          finishEditorExit(null);
         });
   }
 
@@ -1312,19 +1314,12 @@ public final class MainActivity extends AppCompatActivity {
     if (editor.parts != null) editor.parts.sync();
     EditorState form = editor;
     EditorState opened = form.activePart();
-    int returnY =
-        taskViewport != null
-                && taskViewport.path().equals(opened.destinationPath)
-                && (taskViewport.line() == form.targetLine || taskViewport.line() == form.start)
-            ? taskViewport.y()
-            : -1;
     if (EditorRevision.unchanged(form, template)) {
       recovery.clear(vault);
       editor = null;
       conflictPending = false;
       lastError = null;
-      taskViewport = null;
-      finishEditorExit(returnY, after);
+      finishEditorExit(after);
       return;
     }
     recovery.save(editor, vault);
@@ -1354,7 +1349,7 @@ public final class MainActivity extends AppCompatActivity {
         changes -> {
           editor = null;
           if (!changes.isEmpty()) {
-            if (returnY < 0) checklistContext = null;
+            if (!path.equals(opened.destinationPath)) checklistContext = null;
             path = opened.destinationPath;
             day = WorkDaily.date(path);
             var dailyChange =
@@ -1373,15 +1368,15 @@ public final class MainActivity extends AppCompatActivity {
                 workText == null ? null : new WorkDaily.Note(selectedWork, new Markdown(workText));
             workError = null;
           }
-          taskViewport = null;
-          finishEditorExit(returnY, after);
+          finishEditorExit(after);
         });
   }
 
-  private void finishEditorExit(int returnY, Runnable after) {
+  private void finishEditorExit(Runnable after) {
+    DayViewport origin = editorOrigin;
+    editorOrigin = null;
     if (after != null) after.run();
-    else if (returnY >= 0) showDayAt(returnY, false);
-    else showDay();
+    else showDayAt(origin);
   }
 
   private void applyDayChange(String selectedPath, Markdown before, Work<Markdown> update) {
