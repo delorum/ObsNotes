@@ -40,7 +40,7 @@ public final class MainActivity extends AppCompatActivity {
   private Future<?> availabilityJob, secondDayJob;
   private final ExecutorService calendarIo = Executors.newSingleThreadExecutor();
   private android.app.Dialog dateCalendar;
-  private com.google.android.material.button.MaterialButton nextDayButton;
+  private DayScreen.Controls dayControls;
   private EditorDateRow editorDateRow;
   private final NextDayAvailability nextDays = new NextDayAvailability();
   private final NextDayAvailability secondDays = new NextDayAvailability(2);
@@ -75,7 +75,8 @@ public final class MainActivity extends AppCompatActivity {
     workError = loaded.error();
   }
 
-  private record DayViewport(String path, int y, boolean controlsCollapsed) {}
+  private record DayViewport(
+      String path, int y, boolean controlsCollapsed, DayScreen.Anchor anchor) {}
 
   private DayViewport editorOrigin;
   private boolean busy = false, connected = false;
@@ -427,7 +428,7 @@ public final class MainActivity extends AppCompatActivity {
     releaseRelationsScreen();
     editorDateRow = null;
     screen = "day";
-    nextDayButton =
+    dayControls =
         DayScreen.show(
             ui,
             day,
@@ -594,8 +595,8 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private void updateDateArrows() {
-    if (screen.equals("day") && nextDayButton != null)
-      Ui.setArrowEnabled(nextDayButton, !busy && nextDayIsAvailable());
+    if (screen.equals("day") && dayControls != null)
+      Ui.setArrowEnabled(dayControls.next(), !busy && nextDayIsAvailable());
     else if (screen.equals("editor") && editorDateRow != null)
       editorDateRow.setForwardEnabled(
           !busy && nextDays.available(vault, editorDateRow.selected()),
@@ -637,7 +638,9 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private DayViewport dayViewport() {
-    return new DayViewport(path, ui.scroll.getScrollY(), ui.controlsCollapsed());
+    int y = ui.scroll.getScrollY();
+    var anchor = dayControls == null || y == 0 ? null : dayControls.anchor(ui, y);
+    return new DayViewport(path, y, ui.controlsCollapsed(), anchor);
   }
 
   private void showDayKeepingPosition() {
@@ -649,7 +652,14 @@ public final class MainActivity extends AppCompatActivity {
     if (origin == null || !origin.path().equals(path)) return;
     if (origin.controlsCollapsed()) ui.collapseControls();
     var scroll = ui.scroll;
-    ui.afterLayout(scroll, () -> scroll.scrollTo(0, origin.y()));
+    var controls = dayControls;
+    ui.afterLayout(
+        scroll,
+        () -> {
+          int y =
+              controls == null ? origin.y() : controls.restoredY(ui, origin.anchor(), origin.y());
+          scroll.scrollTo(0, y);
+        });
   }
 
   private void home() {
@@ -727,7 +737,10 @@ public final class MainActivity extends AppCompatActivity {
   }
 
   private void showEditor() {
-    if (screen.equals("day")) editorOrigin = dayViewport();
+    if (screen.equals("day")) {
+      editorOrigin = dayViewport();
+      dayControls = null;
+    }
     releaseRelationsScreen();
     cancelNavigation();
     editor.initializeRoutes(template);

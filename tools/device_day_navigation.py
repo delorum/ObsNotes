@@ -257,6 +257,10 @@ class DayNavigationTest(unittest.TestCase):
         assert_position()
         self.assertTrue(nodes(tree(), text='MiddleEntryEdited'))
         tap(find(desc=heading))
+        # Saving removes the empty marker above Spacer12. Restore it for the later cleanup test.
+        path = PHONE + '/' + self.relative
+        self.assertNotIn('TestMarker', adb('exec-out', 'cat', path).decode())
+        adb('shell', 'cat > ' + shlex.quote(path), data=self.source.encode())
         tap(find(desc='Обновить сегодняшний день'))
         wait_for(lambda: bool(nodes(tree(), text='MoveMe')))
 

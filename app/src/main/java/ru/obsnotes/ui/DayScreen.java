@@ -57,7 +57,37 @@ public final class DayScreen {
     void checklist(Consumer<List<DailyChecklist.Row>> loaded, Consumer<String> failed);
   }
 
-  public static MaterialButton show(
+  public record Anchor(String heading, int offset) {}
+
+  public record Controls(MaterialButton next, Map<String, View> headers) {
+    public Anchor anchor(Ui ui, int y) {
+      Anchor closest = null;
+      for (var entry : headers.entrySet()) {
+        View card = entry.getValue();
+        if (!card.isShown()) continue;
+        int offset = y - top(ui, card);
+        if (offset >= 0 && (closest == null || offset < closest.offset()))
+          closest = new Anchor(entry.getKey(), offset);
+      }
+      return closest;
+    }
+
+    public int restoredY(Ui ui, Anchor anchor, int fallback) {
+      View card = anchor == null ? null : headers.get(anchor.heading());
+      return card == null || !card.isShown() ? fallback : top(ui, card) + anchor.offset();
+    }
+  }
+
+  private static int top(Ui ui, View view) {
+    int y = 0;
+    while (view != ui.body && view.getParent() instanceof View parent) {
+      y += view.getTop();
+      view = parent;
+    }
+    return y;
+  }
+
+  public static Controls show(
       Ui ui,
       LocalDate date,
       Markdown document,
@@ -112,7 +142,7 @@ public final class DayScreen {
     var dateControls = ui.scrollingControls(fixed);
     if (document == null) {
       ui.error(DayNavigation.NOT_FOUND);
-      return next;
+      return new Controls(next, Map.of());
     }
     var outline =
         visibility.outline(
@@ -141,15 +171,7 @@ public final class DayScreen {
               results,
               () -> {
                 var target = headers.get(resolved);
-                if (target != null) {
-                  int y = 0;
-                  android.view.View v = target;
-                  while (v != ui.body && v.getParent() instanceof android.view.View) {
-                    y += v.getTop();
-                    v = (android.view.View) v.getParent();
-                  }
-                  ui.scroll.scrollTo(0, y);
-                }
+                if (target != null) ui.scroll.scrollTo(0, top(ui, target));
               });
         };
     Consumer<String> searchSection =
@@ -198,7 +220,7 @@ public final class DayScreen {
       search.requestFocus();
       search.setSelection(search.length());
     } else ui.body.requestFocus();
-    return next;
+    return new Controls(next, headers);
   }
 
   private static void section(
