@@ -4,6 +4,8 @@ import android.graphics.Typeface;
 import android.text.*;
 import android.text.style.*;
 import android.widget.EditText;
+import ru.obsnotes.EditorParts;
+import ru.obsnotes.LineColors;
 import ru.obsnotes.SecretText;
 
 /** Locked payloads never enter the visible/accessibility text or the clipboard. */
@@ -20,7 +22,7 @@ final class SecretInput {
             text, start, SecretText.PLACEHOLDER, 0, SecretText.PLACEHOLDER.length());
   }
 
-  static boolean decrypts(String text, ru.obsnotes.EditorParts.Part part, int start, int end) {
+  static boolean decrypts(String text, EditorParts.Part part, int start, int end) {
     if (start < 0 || end > text.length()) return false;
     if (start != end)
       return end - start == SecretText.PLACEHOLDER.length()
@@ -31,16 +33,17 @@ final class SecretInput {
     return at >= 0 && at < part.end();
   }
 
-  private static final class OpenSpan extends UnderlineSpan {}
+  private static void color(Editable text, int start, int end) {
+    text.setSpan(
+        new ForegroundColorSpan(LineColors.SECRET), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  }
 
-  static void underline(Editable text, ru.obsnotes.EditorParts parts) {
-    for (var span : text.getSpans(0, text.length(), OpenSpan.class)) text.removeSpan(span);
+  private static void colorOpened(Editable text, EditorParts parts) {
     if (!parts.error.isEmpty()) return;
     for (var part : parts.parts)
       for (var r : part.form().openSecrets) {
         int a = part.start() + r.start(), b = part.start() + r.end();
-        if (a >= 0 && a < b && b <= text.length())
-          text.setSpan(new OpenSpan(), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (a >= 0 && a < b && b <= text.length()) color(text, a, b);
       }
   }
 
@@ -64,13 +67,14 @@ final class SecretInput {
         });
   }
 
-  static void decorate(Editable text) {
+  static void decorate(Editable text, EditorParts parts) {
+    colorOpened(text, parts);
     for (var span : text.getSpans(0, text.length(), StyleSpan.class)) text.removeSpan(span);
     String value = text.toString();
     int at = 0;
     while ((at = value.indexOf(SecretText.PLACEHOLDER, at)) >= 0) {
       int end = at + SecretText.PLACEHOLDER.length();
-      text.setSpan(new ForegroundColorSpan(Ui.MUTED), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      color(text, at, end);
       text.setSpan(new StyleSpan(Typeface.ITALIC), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       at = end;
     }

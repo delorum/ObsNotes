@@ -58,6 +58,8 @@ final class EditorPartsScreen {
               actions.secret(owner.cursor, Math.max(0, input.getSelectionEnd()));
             });
 
+    lock.setIconTint(android.content.res.ColorStateList.valueOf(LineColors.SECRET));
+
     Runnable updateLock =
         () -> {
           int index = owner.parts.partAt(Math.max(0, input.getSelectionStart()));
@@ -347,18 +349,19 @@ final class EditorPartsScreen {
     var text = input.getText();
     for (var span : text.getSpans(0, text.length(), android.text.style.ForegroundColorSpan.class))
       text.removeSpan(span);
-    SecretInput.decorate(text);
-    SecretInput.underline(text, owner.parts);
-    if (!owner.parts.error.isEmpty()) return;
-    for (var mark : LineMarks.of(owner.editableText(), owner.tags())) {
-      int start = Math.min(text.length(), mark.start()), end = Math.min(text.length(), mark.end());
-      if (start < end)
-        text.setSpan(
-            new android.text.style.ForegroundColorSpan(EditorScreen.lineColor(mark.colorIndex())),
-            start,
-            end,
-            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    }
+    if (owner.parts.error.isEmpty())
+      for (var mark : LineMarks.of(owner.editableText(), owner.tags())) {
+        int start = Math.min(text.length(), mark.start()),
+            end = Math.min(text.length(), mark.end());
+        if (start < end)
+          text.setSpan(
+              new android.text.style.ForegroundColorSpan(EditorScreen.lineColor(mark.colorIndex())),
+              start,
+              end,
+              android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      }
+    // Apply secret colors last so a tagged line retains its color only outside the fragment.
+    SecretInput.decorate(text, owner.parts);
   }
 
   private record PartActions(

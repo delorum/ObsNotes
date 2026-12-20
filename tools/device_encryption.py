@@ -214,6 +214,37 @@ class EncryptionTest(unittest.TestCase):
         e.put(self.relative,source)
         d.adb('shell','am','start','-n','ru.obsnotes/.MainActivity'); self.main()
 
+    def test_secret_color_overrides_line_only_inside_fragment_and_matches_lock(self):
+        import io
+        from PIL import Image
+
+        def check_colors(action):
+            root=d.tree()
+            field=next(n for n in root.iter('node') if n.get('class','').endswith('EditText'))
+            lock=d.nodes(root,desc=action)[0]
+            picture=Image.open(io.BytesIO(d.adb('exec-out','screencap','-p'))).convert('RGB')
+            lilac=(179,154,205)
+            green=(167,205,101)
+            for node,color in ((lock,lilac),(field,lilac),(field,green)):
+                pixels=picture.crop(d.bounds(node)).getcolors(100000)
+                count=sum(n for n,rgb in pixels if max(abs(x-y) for x,y in zip(rgb,color))<=3)
+                self.assertGreater(count,30,(action,color,node.get('bounds')))
+            print(action+' — lilac icon and secret, green tagged line',flush=True)
+
+        secret='`secret '+_plugin('encryptToBase64','Hidden',PASSWORD)+'`'
+        source=SOURCE.replace('PublicOne','Start '+secret+' end #crossOneLine/work')
+        self.provision(PASSWORD,source)
+        self.open('Start '+PLACEHOLDER+' end')
+        check_colors('Расшифровать часть')
+        d.tap(d.find(desc='Расшифровать часть')); self.unlock()
+        self.opened('Start Hidden end')
+        check_colors('Зашифровать часть')
+        d.tap(d.find(desc='Зашифровать часть'))
+        self.opened('Start '+PLACEHOLDER+' end')
+        check_colors('Расшифровать часть')
+        self.exit()
+        self.assertEqual(source,self.note())
+
     def test_inline_selection_tap_and_lossless_relock(self):
         self.provision(PASSWORD,SOURCE)
         before=self.note()

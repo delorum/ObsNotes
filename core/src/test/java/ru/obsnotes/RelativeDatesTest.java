@@ -51,6 +51,20 @@ public class RelativeDatesTest {
   }
 
   @Test
+  public void linePaletteReservesSecretLilacAndNearbyShades() {
+    for (int i = 0; i < 2048; i++) {
+      int color = LineColors.argb(i);
+      int distance = 0;
+      for (int shift = 0; shift <= 16; shift += 8)
+        distance =
+            Math.max(
+                distance,
+                Math.abs(((color >> shift) & 255) - ((LineColors.SECRET >> shift) & 255)));
+      assertTrue("Line too close to secret color at " + i, distance >= 20);
+    }
+  }
+
+  @Test
   public void paletteDoesNotRepeatAfterSixOrBetweenParts() {
     Set<Integer> colors = new HashSet<>();
     for (int i = 0; i < 2048; i++) {

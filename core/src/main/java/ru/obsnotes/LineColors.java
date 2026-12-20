@@ -6,6 +6,16 @@ import java.util.*;
 public final class LineColors {
   private LineColors() {}
 
+  public static final int SECRET = 0xffb39acd;
+
+  // Reserve nearby lilacs too. The excluded 39³ colors leave over two million line colors.
+  private static boolean nearSecret(int color) {
+    for (int shift = 0; shift <= 16; shift += 8) {
+      if (Math.abs(((color >> shift) & 255) - ((SECRET >> shift) & 255)) >= 20) return false;
+    }
+    return true;
+  }
+
   private static final List<Integer> COLORS =
       new ArrayList<>(
           List.of(0xffa7cd65, 0xffe8be63, 0xff7cb4ed, 0xffef9ba5, 0xff6bcfc3, 0xffe6a66c));
@@ -21,7 +31,7 @@ public final class LineColors {
               | (128 + (code & 127)) << 16
               | (128 + ((code >> 7) & 127)) << 8
               | 128 + ((code >> 14) & 127);
-      if (USED.add(color)) COLORS.add(color);
+      if (!nearSecret(color) && USED.add(color)) COLORS.add(color);
     }
     return COLORS.get(index);
   }
