@@ -99,6 +99,7 @@ final class EditorPartsScreen {
           panels.removeAllViews();
           cards.clear();
           if (!owner.parts.error.isEmpty()) panels.addView(ui.text(owner.parts.error, 12, Ui.RED));
+          boolean showDates = next.showDates(owner.destinationPath);
           int colorOffset = 0;
           for (int i = 0; i < owner.parts.parts.size(); i++) {
             int index = i;
@@ -153,7 +154,7 @@ final class EditorPartsScreen {
                 colorOffset,
                 false,
                 () -> owner.parts.parts.get(index).form());
-            if (!form.destinationPath.equals(owner.destinationPath)) {
+            if (showDates) {
               Chip date =
                   EditorScreen.chip(ui, RelativeDates.buttonLabel(form.destinationPath), Ui.INK);
               date.setContentDescription("Дата части " + (i + 1));

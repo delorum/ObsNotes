@@ -22,6 +22,11 @@ public record EditorPanels(List<Part> parts, String error) {
       boolean taskAppend,
       boolean appendTaskText) {}
 
+  public boolean showDates(String originalPath) {
+    for (var part : parts) if (!part.destinationPath().equals(originalPath)) return true;
+    return false;
+  }
+
   public static EditorPanels of(EditorState owner) {
     List<Part> parts = new ArrayList<>();
     for (int i = 0; i < owner.parts.parts.size(); i++) {

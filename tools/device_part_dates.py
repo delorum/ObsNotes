@@ -60,6 +60,39 @@ class PartDatesTest(unittest.TestCase):
         d.wait_for(d.keyboard_shown)
         parts.hide_ime()
 
+    def test_date_chips_follow_all_parts_when_middle_part_moves(self):
+        d.tap(d.find(desc='Новая заметка', down=False))
+        d.wait_for(d.keyboard_shown)
+        for value in ('First', 'Second', 'Third'):
+            if value != 'First':
+                d.adb('shell', 'input', 'keyevent', '66', '66')
+            d.adb('shell', 'input', 'text', value)
+        self.expect_parts(0, 0, 0)
+        parts.caret(2)
+
+        def check_cards(*offsets):
+            tree = d.tree()
+            for index in range(1, 4):
+                card = d.nodes(tree, desc=f'Назначения части {index}')[0]
+                chips = d.nodes(card, desc=f'Дата части {index}')
+                if offsets:
+                    day = self.today + dt.timedelta(days=offsets[index - 1])
+                    self.assertEqual([day.strftime('%d.%m.%y')], [n.get('text') for n in chips])
+                else:
+                    self.assertFalse(chips)
+
+        check_cards()
+        self.choose_arrow('На день назад')
+        self.expect_parts(0, -1, 0)
+        check_cards(0, -1, 0)
+        parts.caret(1)
+        self.expect_date_label(0)
+        check_cards(0, -1, 0)
+        parts.caret(2)
+        self.choose_arrow('На день вперёд')
+        self.expect_parts(0, 0, 0)
+        check_cards()
+
     def test_choose_dates_move_root_and_move_an_existing_addition(self):
         d.tap(d.find(text='MovableRoot', down=False))
         d.wait_for(d.keyboard_shown)

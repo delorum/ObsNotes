@@ -16,6 +16,31 @@ public class EditorPanelsTest {
   }
 
   @Test
+  public void movingOnePartShowsDatesOnEveryCardUntilAllReturn() {
+    var state = editor("First\n\nSecond\n\nThird");
+    String original = state.destinationPath;
+    assertFalse(EditorPanels.of(state).showDates(original));
+    var second = state.parts.parts.get(1).form();
+    second.chooseDay("past.md", TEMPLATE.text);
+    var mixed = EditorPanels.of(state);
+    assertTrue(mixed.showDates(original));
+    assertEquals(
+        List.of(original, "past.md", original),
+        mixed.parts().stream().map(EditorPanels.Part::destinationPath).toList());
+    state.parts.selectEnd(2);
+    assertEquals(mixed, EditorPanels.of(state));
+    second.chooseDay(original, TEMPLATE.text);
+    assertFalse(EditorPanels.of(state).showDates(original));
+  }
+
+  @Test
+  public void movedSinglePartStillShowsItsDate() {
+    var state = editor("First");
+    state.parts.selected().chooseDay("past.md", TEMPLATE.text);
+    assertTrue(EditorPanels.of(state).showDates(state.destinationPath));
+  }
+
+  @Test
   public void ordinaryTypingAndCursorChangesKeepPanelsDespiteReplacementForms() {
     var state = editor("First\n\nSecond");
     var before = EditorPanels.of(state);
