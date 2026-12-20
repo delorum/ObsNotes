@@ -31,6 +31,132 @@ public class EncryptedEditorTest {
     return InlineCryptoTest.PASSWORD.toCharArray();
   }
 
+  private static final String MARK = SecretText.PLACEHOLDER;
+
+  @Test
+  public void reversedSelectionEncryptsOnlyVisibleCharactersAndRetainsTagsAndParent() {
+    var m = doc("[[#^parent|Parent]]\nДо #person/Аня тест после #crossOneLine/work");
+    var s = edit(m);
+    int at = s.editableText().indexOf("тест");
+    s.parts.toggleSecret(0, at + 4, at, password());
+    assertEquals("До Аня " + MARK + " после", s.editableText());
+    String saved = plan(s, m).get(0).after();
+    assertTrue(saved.contains("[[#^parent|Parent]]"));
+    assertTrue(
+        SecretText.decrypt(saved, password())
+            .contains("До #person/Аня тест после #crossOneLine/work"));
+  }
+
+  @Test
+  public void mixedBodyCanBeEditedWithoutOpeningItsSecondSecret() {
+    var m = doc("before " + SECRET + " and " + SECRET + " after");
+    var s = edit(m);
+    s.parts.toggleSecret(0, 9, 9, password());
+    assertEquals("before " + CLEAR + " and " + MARK + " after", s.editableText());
+    s.edit("now " + s.editableText());
+    s.edit(s.editableText().replace("заметка", "правка"));
+    assertTrue(plan(s, m).get(0).after().contains(" and " + SECRET + " after"));
+    s.parts.toggleSecret(0, 13, 13, password());
+    var saved = plan(s, m).get(0).after();
+    assertEquals(2, SecretText.scan(saved).size());
+    assertTrue(saved.contains(" and " + SECRET + " after"));
+    assertTrue(SecretText.decrypt(saved, password()).contains("now before Личная правка"));
+  }
+
+  @Test
+  public void openingOutsideDecryptsAllAndClosingIndividuallyPreservesBytes() {
+    var m = doc("before " + SECRET + " and " + SECRET + " after");
+    var s = edit(m);
+    s.parts.toggleSecret(0, 1, 1, password());
+    assertEquals(2, s.parts.selected().openSecrets.size());
+    s.parts.toggleSecret(0, 9, 9, password());
+    assertEquals("before " + MARK + " and " + CLEAR + " after", s.editableText());
+    int last = s.editableText().lastIndexOf("строка");
+    s.parts.toggleSecret(0, last, last, password());
+    assertTrue(plan(s, m).isEmpty());
+  }
+
+  @Test
+  public void selectionBesideExistingMarkerCanBeEncryptedThenOpenedOnItsOwn() {
+    var m = doc(SECRET + " and new");
+    var s = edit(m);
+    int at = MARK.length() + 5;
+    s.parts.toggleSecret(0, at, at + 3, password());
+    assertEquals(MARK + " and " + MARK, s.editableText());
+    s.parts.toggleSecret(0, at, at + MARK.length(), password());
+    assertEquals(MARK + " and new", s.editableText());
+    assertTrue(plan(s, m).isEmpty());
+  }
+
+  @Test
+  public void rejectsCrossBlockAndNestedSelectionsAtomically() {
+    var m = doc("Hi " + SECRET + " there");
+    var s = edit(m);
+    for (int end : List.of(6, s.editableText().length()))
+      assertThrows(
+          IllegalArgumentException.class, () -> s.parts.toggleSecret(0, 0, end, password()));
+    assertTrue(plan(s, m).isEmpty());
+    s.edit(s.editableText() + "\n\nnext");
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> s.parts.toggleSecret(0, 0, s.editableText().length(), password()));
+    assertEquals("Hi " + MARK + " there\n\nnext", s.editableText());
+  }
+
+  @Test
+  public void openedRangeFollowsParagraphSplitAndMerge() {
+    var s = edit(doc("prefix " + SECRET + " suffix"));
+    s.parts.toggleSecret(0, 10, 10, password());
+    s.edit("prefix\n\n" + CLEAR + " suffix");
+    assertEquals(2, s.parts.parts.size());
+    assertEquals(0, s.parts.parts.get(1).form().openSecrets.get(0).start());
+    s.edit("prefix " + CLEAR + " suffix");
+    s.parts.toggleSecret(0, 10, 10, password());
+    assertEquals("prefix " + MARK + " suffix", s.editableText());
+    assertEquals("prefix " + SECRET + " suffix", s.parts.selected().text);
+  }
+
+  @Test
+  public void relockKeepsTagsEncryptedWhenTheyWereInTheOriginalSecret() {
+    String clear = "hello #crossOneLine/foo";
+    String raw = "`secret " + InlineCrypto.encrypt(clear, password()) + "`";
+    var m = doc("before " + raw + " after");
+    var s = edit(m);
+    s.parts.toggleSecret(0, 8, 8, password());
+    assertEquals("before hello after", s.editableText());
+    s.parts.toggleSecret(0, 8, 8, password());
+    assertTrue(plan(s, m).isEmpty());
+  }
+
+  @Test
+  public void adjacentMarkersCannotExposeThePayloadOrCorruptTheNextEdit() {
+    var s = edit(doc(SECRET + " " + SECRET));
+    s.edit(MARK + MARK);
+    assertFalse(s.parts.error.isEmpty());
+    s.edit(MARK + " / " + MARK);
+    assertEquals("", s.parts.error);
+    assertEquals(SECRET + " / " + SECRET, s.parts.selected().text);
+  }
+
+  @Test
+  public void selectingASecondSecretRightNextToTheFirstFailsWithoutChanges() {
+    var s = edit(doc(SECRET + "abc"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> s.parts.toggleSecret(0, MARK.length(), MARK.length() + 3, password()));
+    assertEquals(MARK + "abc", s.editableText());
+  }
+
+  @Test
+  public void aSingleValidMarkerCanBeReadEvenIfAnotherHasADifferentPassword() {
+    var s = edit(doc("`secret xyz` and " + SECRET));
+    int at = s.editableText().lastIndexOf(MARK) + 1;
+    s.parts.toggleSecret(0, at, at, password());
+    assertEquals(MARK + " and " + CLEAR, s.editableText());
+    assertThrows(IllegalArgumentException.class, () -> s.parts.toggleSecret(0, 1, 1, password()));
+    assertEquals(MARK + " and " + CLEAR, s.editableText());
+  }
+
   @Test
   public void closedSecretUsesPlaceholderInEditorAndOverviewButKeepsOriginalBytes() {
     var m = doc(SECRET);

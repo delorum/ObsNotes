@@ -57,8 +57,10 @@ public final class EditorRecovery {
 
     j.put("secretOpen", s.secretOpen);
     j.put("sensitive", s.sensitive);
-    j.put("secretBefore", s.secretBefore);
-    j.put("secretClear", s.secretClear);
+    JSONArray opened = new JSONArray();
+    for (var r : s.openSecrets)
+      opened.put(new JSONArray().put(r.start()).put(r.end()).put(r.original()));
+    j.put("openSecrets", opened);
     j.put("initialRevision", s.initialRevision);
     j.put("removedRootBefore", s.removedRootBefore);
     j.put("removedRootAfter", s.removedRootAfter);
@@ -186,8 +188,6 @@ public final class EditorRecovery {
     }
     s.secretOpen = j.optBoolean("secretOpen");
     s.sensitive = j.optBoolean("sensitive");
-    s.secretBefore = j.optString("secretBefore");
-    s.secretClear = j.optString("secretClear");
     s.initialRevision = j.optString("initialRevision");
     s.removedRootBefore = j.optString("removedRootBefore");
     s.removedRootAfter = j.optString("removedRootAfter");
@@ -205,6 +205,23 @@ public final class EditorRecovery {
     s.destinationPath = j.getString("destinationPath");
     s.original = j.getString("original");
     s.text = j.getString("text");
+    JSONArray opened = j.optJSONArray("openSecrets");
+    if (opened != null) {
+      var ranges = new java.util.ArrayList<InlineSecrets.Open>();
+      for (int i = 0; i < opened.length(); i++) {
+        var row = opened.getJSONArray(i);
+        ranges.add(new InlineSecrets.Open(row.getInt(0), row.getInt(1), row.getString(2)));
+      }
+      s.openSecrets = java.util.List.copyOf(ranges);
+    } else if (s.secretOpen
+        && SecretText.scan(j.optString("secretBefore")).size() == 1
+        && j.optString("secretBefore")
+            .equals(SecretText.scan(j.optString("secretBefore")).get(0).raw())) {
+      s.openSecrets =
+          java.util.List.of(
+              new InlineSecrets.Open(0, s.editableText().length(), j.optString("secretBefore")));
+    }
+
     s.heading = j.getString("heading");
     s.targetSource = j.getString("targetSource");
     s.start = j.getInt("start");

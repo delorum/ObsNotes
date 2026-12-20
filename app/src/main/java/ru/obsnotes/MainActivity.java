@@ -852,8 +852,8 @@ public final class MainActivity extends AppCompatActivity {
             showRelations();
           }
 
-          public void secret() {
-            toggleSecret();
+          public void secret(int start, int end) {
+            toggleSecret(start, end);
           }
 
           public void weatherLocation() {
@@ -1614,7 +1614,7 @@ public final class MainActivity extends AppCompatActivity {
                 }));
   }
 
-  private void toggleSecret() {
+  private void toggleSecret(int start, int end) {
     if (busy || editor == null) return;
     if (!passwords.exists(vault)) {
       ui.error("Сначала создайте пароль в настройках");
@@ -1630,7 +1630,8 @@ public final class MainActivity extends AppCompatActivity {
                   boolean used =
                       passwords.session.usePassword(
                           password -> {
-                            if (owner.parts != null) owner.parts.toggleSecret(part, password);
+                            if (owner.parts != null)
+                              owner.parts.toggleSecret(part, start, end, password);
                             else owner.toggleSecret(password, template);
                           });
                   if (!used) throw new IllegalArgumentException("Введите пинкод снова");

@@ -235,8 +235,18 @@ public final class EditorParts {
         form.origins =
             contributors.stream().flatMap(old -> old.form().origins.stream()).distinct().toList();
         String clean = next.substring(range[0], range[1]);
+        var opened = new ArrayList<InlineSecrets.Open>();
+        for (var old : contributors)
+          opened.addAll(
+              InlineSecrets.remap(
+                  old.form().openSecrets, old.start(), p, o, n, range[0], range[1]));
+        if (!opened.isEmpty() && !form.secretOpen) {
+          form.secretOpen = true;
+          form.sensitive = true;
+        }
         form.replaceBody(
             TaggedText.parse(clean).withTags(tags.stream().distinct().toList()).render());
+        form.openSecrets = List.copyOf(opened);
         if (contributors.size() > 1) form.applyRoutes(routes, form.routingCatalog(template));
         result.add(new Part(range[0], range[1], form));
       }
@@ -437,11 +447,24 @@ public final class EditorParts {
 
   public void toggleSecret(int index, char[] password) {
     if (!error.isEmpty()) throw new IllegalArgumentException(error);
-    boolean wasLocked = parts.get(index).form().locked();
-    parts.get(index).form().toggleSecret(password, template);
+    int at = parts.get(index).start();
+    toggleSecret(index, at, at, password);
+  }
+
+  public void toggleSecret(int index, int start, int end, char[] password) {
+    if (!error.isEmpty()) throw new IllegalArgumentException(error);
+    var part = parts.get(index);
+    int a = Math.min(start, end), b = Math.max(start, end);
+    if (a != b && (a < part.start() || b > part.end()))
+      throw new IllegalArgumentException("Выделите текст внутри одного блока");
+    a = Math.max(part.start(), Math.min(a, part.end()));
+    b = Math.max(part.start(), Math.min(b, part.end()));
+    boolean wasLocked = part.form().locked();
+    int caret =
+        part.start()
+            + part.form().toggleSecret(password, template, a - part.start(), b - part.start());
     owner.sensitive = true;
     sync();
-    int caret = parts.get(index).end();
     if (wasLocked && ranges(parts.get(index).form().editableText()).size() > 1) edit(value);
     owner.cursor = Math.min(caret, value.length());
     selected = partAt(owner.cursor);

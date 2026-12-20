@@ -44,7 +44,7 @@ public final class EditorRevision {
       }
       if (form.kind == Markdown.Kind.TASK) add(key, form.appendTaskText);
       add(key, form.editableText());
-      var secrets = SecretText.scan(form.text);
+      var secrets = SecretText.scan(form.secretBody());
       add(key, secrets.size());
       for (var secret : secrets) add(key, secret.raw());
       for (int i = 0; i < form.fieldCount(); i++) add(key, form.fieldName(i));

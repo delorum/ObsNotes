@@ -50,7 +50,7 @@ public final class EditorScreen {
 
     void related();
 
-    void secret();
+    void secret(int start, int end);
 
     void weatherLocation();
 

@@ -39,6 +39,15 @@ final class EditorPartsScreen {
             true,
             null);
     SecretInput.protect(input);
+    ((CursorEditText) input)
+        .watchTap(
+            at -> {
+              if (SecretInput.marker(input.getText(), at)) {
+                owner.cursor = at;
+                actions.part(owner.parts.selectAt(at));
+                actions.secret(at, at);
+              }
+            });
     var lock =
         ui.icon(
             ru.obsnotes.R.drawable.ic_unlock,
@@ -46,13 +55,16 @@ final class EditorPartsScreen {
             () -> {
               owner.cursor = Math.max(0, input.getSelectionStart());
               actions.part(owner.parts.selectAt(owner.cursor));
-              actions.secret();
+              actions.secret(owner.cursor, Math.max(0, input.getSelectionEnd()));
             });
 
     Runnable updateLock =
         () -> {
           int index = owner.parts.partAt(Math.max(0, input.getSelectionStart()));
-          boolean locked = owner.parts.parts.get(index).form().locked();
+          var part = owner.parts.parts.get(index);
+          int start = Math.min(input.getSelectionStart(), input.getSelectionEnd());
+          int end = Math.max(input.getSelectionStart(), input.getSelectionEnd());
+          boolean locked = SecretInput.decrypts(owner.parts.value, part, start, end);
           if (!Boolean.valueOf(locked).equals(lock.getTag())) {
             lock.setTag(locked);
             lock.setIconResource(
@@ -336,6 +348,7 @@ final class EditorPartsScreen {
     for (var span : text.getSpans(0, text.length(), android.text.style.ForegroundColorSpan.class))
       text.removeSpan(span);
     SecretInput.decorate(text);
+    SecretInput.underline(text, owner.parts);
     if (!owner.parts.error.isEmpty()) return;
     for (var mark : LineMarks.of(owner.editableText(), owner.tags())) {
       int start = Math.min(text.length(), mark.start()), end = Math.min(text.length(), mark.end());
@@ -439,9 +452,9 @@ final class EditorPartsScreen {
       parent.deleteRoot();
     }
 
-    public void secret() {
+    public void secret(int start, int end) {
       select.run();
-      parent.secret();
+      parent.secret(start, end);
     }
 
     public void related() {

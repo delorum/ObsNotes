@@ -31,7 +31,7 @@ public final class EditorState {
   public EditorBatch batch;
   public List<String> origins = List.of();
   public boolean secretOpen, sensitive;
-  public String secretBefore = "", secretClear = "";
+  public List<InlineSecrets.Open> openSecrets = List.of();
   public final Set<Events.Parent> removedRoots = new LinkedHashSet<>();
   public final List<EventLink.RootEdit> rootEdits = new ArrayList<>();
   public String removedRootBefore = "", removedRootAfter = "";
@@ -96,8 +96,7 @@ public final class EditorState {
     s.origins = List.copyOf(origins);
     s.secretOpen = secretOpen;
     s.sensitive = sensitive;
-    s.secretBefore = secretBefore;
-    s.secretClear = secretClear;
+    s.openSecrets = openSecrets;
     s.removedRoots.addAll(removedRoots);
     s.rootEdits.addAll(rootEdits);
     s.removedRootBefore = removedRootBefore;
@@ -140,7 +139,12 @@ public final class EditorState {
 
   void replaceBody(String body) {
     Parts p = parts();
-    text = p.join(secretOpen ? SecretText.opened(body) : SecretText.edit(p.body, body));
+    text =
+        p.join(
+            secretOpen
+                ? SecretText.opened(SecretText.edit(editableBody(p), body))
+                : SecretText.edit(p.body, body));
+    if (body.isEmpty()) openSecrets = List.of();
   }
 
   /** Merging a child with its root retains that root's address and generated callout. */
@@ -159,7 +163,7 @@ public final class EditorState {
   void clearEventMetadata() {
     String plainBody = editableBody(parts());
     secretOpen = false;
-    secretBefore = secretClear = "";
+    openSecrets = List.of();
     text = plainBody;
     rootPath = rootOriginal = rootReplacement = rootSnapshot = "";
     rootEdits.clear();
@@ -424,44 +428,50 @@ public final class EditorState {
   }
 
   private String joinVisible(Parts p, String visible) {
-    return joinEditable(p, SecretText.edit(editableBody(p), visible));
+    String before = editableBody(p);
+    String after = SecretText.edit(before, visible);
+    if (!openSecrets.isEmpty()) {
+      String old = TaggedText.parse(SecretText.display(before)).clean;
+      String next = TaggedText.parse(visible).clean;
+      if (!old.equals(next)) {
+        int left = 0, a = old.length(), b = next.length();
+        while (left < Math.min(a, b) && old.charAt(left) == next.charAt(left)) left++;
+        while (a > left && b > left && old.charAt(a - 1) == next.charAt(b - 1)) {
+          a--;
+          b--;
+        }
+        openSecrets = InlineSecrets.remap(openSecrets, 0, left, a, b, 0, next.length());
+      }
+    }
+    return joinEditable(p, after);
+  }
+
+  String secretBody() {
+    return editableBody(parts());
   }
 
   public boolean locked() {
-    return SecretText.has(parts().body);
+    return SecretText.has(secretBody());
   }
 
   public void toggleSecret(char[] password, Markdown template) {
+    toggleSecret(password, template, 0, 0);
+  }
+
+  int toggleSecret(char[] password, Markdown template, int start, int end) {
     if (kind != Markdown.Kind.SECTION || editFields || valueBound() || taskAppend || weatherForm)
       throw new IllegalArgumentException("Шифрование доступно для текстовых блоков в разделах");
     Parts p = parts();
-    String body = editableBody(p);
-    if (body.isBlank() && secretBefore.isEmpty())
-      throw new IllegalArgumentException("Сначала введите текст");
-    if (locked()) {
-      String clear = SecretText.decrypt(p.body, password);
-      secretBefore = p.body;
-      secretClear = clear;
-      secretOpen = true;
-      sensitive = true;
-      text = p.join(SecretText.opened(clear));
+    var change = InlineSecrets.toggle(editableBody(p), openSecrets, start, end, password);
+    openSecrets = change.opened();
+    secretOpen = !openSecrets.isEmpty();
+    sensitive = true;
+    text = p.join(secretOpen ? SecretText.opened(change.body()) : change.body());
+    if (change.decrypted()) {
       routesInitialized = false;
       initializeRoutes(template);
-    } else {
-      String encrypted = "";
-      if (!secretBefore.isEmpty() && body.equals(secretClear)) {
-        try {
-          if (SecretText.decrypt(secretBefore, password).equals(body)) encrypted = secretBefore;
-        } catch (IllegalArgumentException differentPassword) {
-          /* Re-encrypt with the new password. */
-        }
-      }
-      if (encrypted.isEmpty()) encrypted = "`secret " + InlineCrypto.encrypt(body, password) + "`";
-      text = p.join(encrypted);
-      secretBefore = secretClear = "";
-      secretOpen = false;
-      sensitive = true;
     }
+    return change.caret();
   }
 
   private String joinEditable(Parts p, String raw) {

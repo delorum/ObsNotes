@@ -205,18 +205,62 @@ class EncryptionTest(unittest.TestCase):
         self.assertIsNotNone(d.find(text='Создать пароль'))
         print('Password change and authenticated deletion passed',flush=True)
 
+    def provision(self,password,source):
+        d.adb('shell','am','force-stop','ru.obsnotes')
+        prefs=ET.fromstring(d.preferences())
+        self.assertEqual(d.URI,next(n.text for n in prefs if n.get('name')=='vault'))
+        ET.SubElement(prefs,'string',name=KEY).text=_plugin('encryptToBase64',password,PIN)
+        d.write_preferences(ET.tostring(prefs,encoding='utf-8',xml_declaration=True))
+        e.put(self.relative,source)
+        d.adb('shell','am','start','-n','ru.obsnotes/.MainActivity'); self.main()
+
+    def test_inline_selection_tap_and_lossless_relock(self):
+        self.provision(PASSWORD,SOURCE)
+        before=self.note()
+        self.open('PublicOne')
+        # Select the suffix from a known position, independently of restored caret.
+        d.adb('shell','input','keyevent','122',*(['22']*6))
+        d.adb('shell','input','keycombination','59','123')
+        d.tap(d.find(desc='Зашифровать часть')); self.unlock()
+        self.opened('Public'+PLACEHOLDER)
+        self.assertEqual(before,self.note())
+        self.exit()
+        self.assertEqual('One',decrypt_plugin(self.saved_cipher(),PASSWORD))
+        self.assertEqual(before.replace('PublicOne','Public`secret '+self.saved_cipher()+'`'),self.note())
+        print('Selection encrypted and verified by Obsidian',flush=True)
+        before,stamp=self.note(),self.stamp()
+        self.open('Public'+PLACEHOLDER)
+        l,t,r,b=d.bounds(editor_field())
+        d.adb('shell','input','tap',str((l+r)//2),str(t+int((r-l)*0.08)))
+        self.opened('PublicOne')
+        self.assertEqual(before,self.note())
+        self.assertIn('sealed',editor_envelope())
+        d.tap(d.find(desc='Зашифровать часть'))
+        self.opened('Public'+PLACEHOLDER)
+        self.exit()
+        self.assertEqual((before,stamp),(self.note(),self.stamp()))
+        print('Tap opened only the secret, relock preserved bytes and timestamp',flush=True)
+
+    def test_inline_tap_opens_only_first_and_saves_mixed_text(self):
+        left='`secret '+_plugin('encryptToBase64','First',PASSWORD)+'`'
+        right='`secret '+_plugin('encryptToBase64','Second',PASSWORD)+'`'
+        source=SOURCE.replace('PublicOne','A '+left+' B '+right)
+        self.provision(PASSWORD,source)
+        self.open('A '+PLACEHOLDER+' B '+PLACEHOLDER)
+        l,t,r,_=d.bounds(editor_field())
+        d.adb('shell','input','tap',str(l+(r-l)//4),str(t+int((r-l)*0.08)))
+        self.unlock()
+        self.opened('A First B '+PLACEHOLDER)
+        self.assertEqual(source,self.note())
+        self.exit()
+        self.assertEqual(source.replace(left,'First'),self.note())
+        print('Only the tapped fragment opened and was saved as plaintext',flush=True)
+
     def test_x_android_and_plugin_interoperate_with_unicode_passwords(self):
         password='Пароль🔑e\u0301'
         clear='Личная заметка\nВторая строка\n\nТретий абзац 🦉'
         cipher=_plugin('encryptToBase64',clear,password)
-        wrap=_plugin('encryptToBase64',password,PIN)
-        d.adb('shell','am','force-stop','ru.obsnotes')
-        prefs=ET.fromstring(d.preferences())
-        self.assertEqual(d.URI,next(n.text for n in prefs if n.get('name')=='vault'))
-        ET.SubElement(prefs,'string',name=KEY).text=wrap
-        d.write_preferences(ET.tostring(prefs,encoding='utf-8',xml_declaration=True))
-        e.put(self.relative,SOURCE.replace(CIPHER,cipher))
-        d.adb('shell','am','start','-n','ru.obsnotes/.MainActivity');self.main()
+        self.provision(password,SOURCE.replace(CIPHER,cipher))
         before=self.note();self.open(PLACEHOLDER)
         d.tap(d.find(desc='Расшифровать часть'));self.unlock();self.opened(clear)
         self.assertEqual(before,self.note())

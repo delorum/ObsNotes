@@ -91,7 +91,7 @@ public final class SecretText {
       StringBuilder out = new StringBuilder(next);
       for (int i = markers.size() - 1; i >= 0; i--)
         out.replace(markers.get(i), markers.get(i) + PLACEHOLDER.length(), secrets.get(i).raw());
-      return out.toString();
+      return checked(out, markers.size());
     }
 
     int prefix = 0;
@@ -119,6 +119,13 @@ public final class SecretText {
       var s = restore.get(i);
       out.replace(s.at(), s.at() + PLACEHOLDER.length(), s.raw());
     }
-    return out.toString();
+    return checked(out, restore.size());
+  }
+
+  private static String checked(StringBuilder out, int count) {
+    String value = out.toString();
+    if (count > 0 && scan(value).size() < count)
+      throw new IllegalArgumentException("Разделите фрагменты пробелом и проверьте разметку");
+    return value;
   }
 }

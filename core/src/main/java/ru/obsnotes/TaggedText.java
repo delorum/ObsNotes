@@ -55,6 +55,20 @@ public final class TaggedText {
     return new TaggedText(clean.toString(), tags);
   }
 
+  // Convert a visible selection edge back to Markdown, excluding tags on its outside.
+  static int sourceOffset(String raw, int at, boolean start) {
+    Matcher m = TAG.matcher(raw);
+    while (m.find()) {
+      boolean person = m.group(2).startsWith("person");
+      int left = person ? m.end(1) : m.start();
+      if (at < left || at == left && (!start || person)) break;
+      if (person && at < left + m.group(3).length())
+        throw new IllegalArgumentException("Выделите имя с меткой целиком");
+      at += person ? m.start(3) - left : m.end() - left;
+    }
+    return at;
+  }
+
   private static int map(int position, int prefix, int oldEnd, int newEnd, boolean right) {
     if (position < prefix) return position;
     if (position > oldEnd) return position + newEnd - oldEnd;
