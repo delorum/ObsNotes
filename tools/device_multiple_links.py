@@ -70,6 +70,49 @@ class MultipleLinksTest(unittest.TestCase):
         d.wait_for(lambda: bool(d.nodes(d.tree(),desc='Сохранить')))
         p.hide_ime()
 
+    def test_unified_picker_order_search_and_replacement(self):
+        d.adb('shell', 'am', 'force-stop', 'ru.obsnotes')
+        source = ('## Заметки\n\nActive\n\nCandidateNeedle\n\n'
+                  + root('RootNeedle', 'existing') + '\n')
+        e.put(self.relative, source)
+        d.adb('shell', 'am', 'start', '-n', 'ru.obsnotes/.MainActivity')
+        d.wait_for(lambda: bool(d.nodes(d.tree(), text='Active')))
+        d.tap(d.find(text='Active'))
+        d.wait_for(d.keyboard_shown)
+        d.adb('shell', 'input', 'keyevent', '66', '66')
+        d.adb('shell', 'input', 'text', 'LocalNeedle')
+        p.caret(1)
+        d.tap(d.find(text='Связать'))
+        d.wait_for(d.keyboard_shown)
+        expected = ['LocalNeedle', 'RootNeedle', 'CandidateNeedle']
+        for query in ('', 'ndle'):
+            if query:
+                u.picker_query(query)
+            labels = u.labels()
+            self.assertEqual(expected, [label.split(' · ')[-1].split(' / ')[-1] for label in labels])
+        print('Three groups in order before and after fuzzy search', flush=True)
+        d.tap(d.nodes(d.tree(), text=labels[0])[0])
+        d.wait_for(lambda: len(edges()) == 1 and edges()[0]['part'] == p.state()['items'][1]['partId'])
+        for query, label in [('rtndl', 'RootNeedle'), ('cndndl', 'CandidateNeedle')]:
+            p.hide_ime()
+            d.tap(d.find(desc='Связь части 1, 1'))
+            d.wait_for(d.keyboard_shown)
+            u.picker_query(query)
+            choices = u.labels()
+            self.assertEqual(1, len(choices))
+            self.assertTrue(choices[0].endswith(label))
+            d.tap(d.nodes(d.tree(), text=choices[0])[0])
+            d.wait_for(lambda: len(edges()) == 1 and edges()[0]['label'] == label)
+        anchor = edges()[0]['id']
+        self.assertTrue(anchor.startswith('event-'))
+        p.hide_ime()
+        self.save()
+        note = self.note()
+        self.assertIn('CandidateNeedle ^' + anchor, note)
+        self.assertIn('#^' + anchor, note.split('Active')[0])
+        self.assertNotIn('#^existing', note.split('Active')[0])
+        print('Local selection, root replacement and candidate promotion saved', flush=True)
+
     def test_1_multiple_existing_parents_add_replace_delete_and_recover(self):
         before,stamp=self.note(),self.stamp()
         self.open('MultiChild')

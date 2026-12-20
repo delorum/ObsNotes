@@ -194,17 +194,7 @@ final class EditorPartsScreen {
                       ui.activity, ru.obsnotes.R.drawable.ic_link));
               relation.setChipIconTint(android.content.res.ColorStateList.valueOf(Ui.MUTED));
               relation.setChipIconVisible(true);
-              relation.setOnClickListener(
-                  v -> {
-                    select.run();
-                    PartLinkPicker.show(
-                        ui,
-                        owner,
-                        index,
-                        ref.key(),
-                        () -> scoped.editLink(ref.key()),
-                        scoped::routesChanged);
-                  });
+              relation.setOnClickListener(v -> scoped.editLink(ref.key()));
               relation.setCloseIconContentDescription(
                   "Удалить связь части " + (index + 1) + ", " + (n + 1));
               relation.setOnCloseIconClickListener(
@@ -315,8 +305,7 @@ final class EditorPartsScreen {
             "Связать",
             () -> {
               selectCaret.run();
-              PartLinkPicker.show(
-                  ui, owner, owner.parts.selected, null, actions::link, actions::routesChanged);
+              actions.link();
             }));
     ui.action(
         relations,

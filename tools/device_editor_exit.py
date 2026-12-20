@@ -155,7 +155,6 @@ class ExitTest(unittest.TestCase):
         d.wait_for(lambda: len(p.state()['links']['parents'])==2)
         p.caret(3)
         d.tap(d.find(text='Связать'))
-        d.tap(d.nodes(d.tree(),text='Из другой заметки…')[0])
         d.wait_for(d.keyboard_shown)
         u.picker_query('ExternalRoot')
         d.tap(d.nodes(d.tree(),text=u.labels()[0])[0])

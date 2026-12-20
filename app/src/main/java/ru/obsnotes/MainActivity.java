@@ -1110,46 +1110,58 @@ public final class MainActivity extends AppCompatActivity {
         });
   }
 
-  private record RootSelection(Events.Root root, String snapshot) {}
-
   private void pickRoot(String replacing) {
     if (busy) return;
-    EditorState form = editor.activePart();
-    int part = editor.parts == null ? -1 : editor.parts.selected;
+    EditorState owner = editor;
+    EditorState form = owner.activePart();
+    int part = owner.parts == null ? -1 : owner.parts.selected;
     work(
-        () -> index.roots(storage, form, contentRules),
+        () ->
+            LinkTarget.choices(
+                owner, part, replacing, index.roots(storage, form, contentRules), contentRules),
         list ->
             SearchPicker.show(
                 ui,
-                replacing == null ? "Добавить связь с корнем" : "Изменить связь",
+                replacing == null ? "Добавить связь" : "Изменить связь",
                 list,
-                root ->
-                    (root.id().isEmpty() ? "Создать корневой · " : "") + root.label(contentRules),
+                LinkTarget::label,
                 false,
-                selected ->
-                    work(
-                        () -> {
-                          Events.Root root = selected.get(0);
-                          return new RootSelection(root, index.rootSnapshot(storage, form, root));
-                        },
-                        choice -> {
-                          try {
-                            if (editor.parts != null)
-                              editor.parts.addExternal(
-                                  part, choice.root(), choice.snapshot(), replacing);
-                            else
-                              form.addRootLink(
-                                  choice.root(),
-                                  choice.snapshot(),
-                                  replacing == null
-                                      ? null
-                                      : Integer.parseInt(replacing.substring(4)));
-                            recovery.save(editor, vault);
-                            showEditor();
-                          } catch (IllegalArgumentException error) {
-                            ui.error(error.getMessage());
-                          }
-                        })));
+                List.of(),
+                ignored -> null,
+                LinkTarget::searchText,
+                selected -> {
+                  var target = selected.get(0);
+                  if (target.root() == null) {
+                    applyLink(() -> owner.parts.addInternal(part, target.part(), replacing));
+                    return;
+                  }
+                  var root = target.root();
+                  work(
+                      () -> index.rootSnapshot(storage, form, root),
+                      snapshot ->
+                          applyLink(
+                              () -> {
+                                if (owner.parts != null)
+                                  owner.parts.addExternal(part, root, snapshot, replacing);
+                                else
+                                  form.addRootLink(
+                                      root,
+                                      snapshot,
+                                      replacing == null
+                                          ? null
+                                          : Integer.parseInt(replacing.substring(4)));
+                              }));
+                }));
+  }
+
+  private void applyLink(Runnable change) {
+    try {
+      change.run();
+      recovery.save(editor, vault);
+      showEditor();
+    } catch (IllegalArgumentException error) {
+      ui.error(error.getMessage());
+    }
   }
 
   private void cancelRelations() {

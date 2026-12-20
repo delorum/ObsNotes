@@ -52,6 +52,18 @@ public class GroupEditingTest {
   }
 
   @Test
+  public void linkPickerListsBatchOriginalsOnceUsingTheirEditedText() {
+    var state = batch(DOC, 1, 3);
+    state.edit("First\n\nSecond edited");
+    var roots = new DiaryIndex().roots(PATH, DOC, -1);
+    var items = LinkTarget.choices(state, 0, null, roots, DayContentRules.EMPTY);
+    assertEquals("К части 2 · Second edited", items.get(0).label());
+    assertEquals(
+        List.of("Note", "Unselected", "Tail"),
+        items.stream().skip(1).map(item -> item.root().block().text()).toList());
+  }
+
+  @Test
   public void selectionUsesFileOrderKeepsHiddenEntriesAndRejectsChangedSnapshots() {
     var selection = new BlockSelection();
     selection.toggle(PATH, DOC, DOC.blocks.get(3));

@@ -46,6 +46,30 @@ public class MultipleLinksTest {
   }
 
   @Test
+  public void unifiedPickerSearchesAllGroupsIncludingTextBeyondThePreview() {
+    var note = doc("Editing\n\nCandidateNeedle\nSecondLine\n\n" + root("RootNeedle"));
+    var s = edit(note, "Editing");
+    s.edit("Editing\n\nLocalNeedle" + "x".repeat(55) + "DeepMatch");
+    var rules = new DayContentRules(List.of("Tail"), List.of());
+    var roots = new DiaryIndex().roots(PATH, note, note.blocks.get(0).start(), rules);
+    var list = LinkTarget.choices(s, 0, null, roots, rules);
+    assertEquals(3, list.size());
+    assertEquals(1, list.get(0).part());
+    assertEquals("RootNeedle", list.get(1).root().id());
+    assertTrue(list.get(2).label().startsWith("Создать корневой"));
+    assertEquals(list, FuzzySearch.ranked(list, "ndle", LinkTarget::searchText));
+    assertFalse(list.get(0).label().contains("DeepMatch"));
+    assertEquals(
+        List.of(list.get(0)), FuzzySearch.ranked(list, "DeepMatch", LinkTarget::searchText));
+    assertEquals(
+        List.of(list.get(2)), FuzzySearch.ranked(list, "SecondLine", LinkTarget::searchText));
+    assertTrue(FuzzySearch.ranked(list, "outLinkInfo", LinkTarget::searchText).isEmpty());
+    s.parts.addInternal(0, 1, null);
+    assertEquals(list.subList(1, 3), LinkTarget.choices(s, 0, null, roots, rules));
+    assertEquals(list, LinkTarget.choices(s, 0, s.parts.references(0).get(0).key(), roots, rules));
+  }
+
+  @Test
   public void prefixRecognizesAllLeadingLinksAndHidesThemWithoutChangingOriginal() {
     for (String sep : List.of("\n", "\r\n", " ")) {
       String text = ref("one") + sep + ref("two") + "\r\nText";
